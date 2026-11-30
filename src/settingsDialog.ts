@@ -1,7 +1,15 @@
 import { errorMessage, Settings } from "./api";
-import { h } from "./dom";
+import { clear, h } from "./dom";
 import { showModal } from "./modal";
-import { comboFromEvent, DEFAULT_SETTINGS, getSettings, isValidCombo, saveSettings } from "./settings";
+import {
+  comboFromEvent,
+  DEFAULT_SETTINGS,
+  getSettings,
+  isValidCombo,
+  isValidGroupName,
+  isValidUsername,
+  saveSettings,
+} from "./settings";
 
 /** Read-only input that records the next key combination pressed in it. */
 function keyCapture(value: string) {
@@ -23,19 +31,82 @@ function keyCapture(value: string) {
   return input;
 }
 
-export async function openSettings(): Promise<boolean> {
+export async function openSettings(knownGroups: string[] = []): Promise<boolean> {
   const s = getSettings();
 
   const copyOnSelect = h("input", { type: "checkbox", checked: s.copyOnSelect });
   const keyCopy = keyCapture(s.keyCopy);
   const keyPaste = keyCapture(s.keyPaste);
   const defaultUser = h("input", { value: s.defaultUsername, placeholder: "например, root", spellcheck: false });
+  const groupRows: Array<{ group: string; username: string }> = Object.entries(s.groupUsernames)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([group, username]) => ({ group, username }));
+
+  const datalistId = "settings-groups-list";
+  const suggestions = [...new Set([...knownGroups, ...Object.keys(s.groupUsernames)])]
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b));
+  const groupList = h(
+    "datalist",
+    { id: datalistId },
+    ...suggestions.map((g) => h("option", { value: g })),
+  );
+
+  const groupRowsEl = h("div", { class: "group-user-list" });
+  const renderGroupRows = () => {
+    clear(groupRowsEl);
+    if (groupRows.length === 0) {
+      groupRowsEl.append(
+        h("p", { class: "muted small" }, "Не заданы. Пользователя группы можно также задать прямо в заголовке группы на вкладке «Хосты»."),
+      );
+      return;
+    }
+    groupRows.forEach((row, i) => {
+      const gInput = h("input", {
+        value: row.group,
+        placeholder: "Группа",
+        list: suggestions.length ? datalistId : undefined,
+        spellcheck: false,
+      });
+      const uInput = h("input", {
+        value: row.username,
+        placeholder: "Пользователь",
+        spellcheck: false,
+      });
+      gInput.addEventListener("input", () => (row.group = gInput.value));
+      uInput.addEventListener("input", () => (row.username = uInput.value));
+      groupRowsEl.append(
+        h(
+          "div",
+          { class: "group-user-row" },
+          gInput,
+          uInput,
+          h(
+            "button",
+            {
+              class: "icon-btn",
+              title: "Удалить",
+              type: "button",
+              onclick: () => {
+                groupRows.splice(i, 1);
+                renderGroupRows();
+              },
+            },
+            "✕",
+          ),
+        ),
+      );
+    });
+  };
+  renderGroupRows();
+
   const errorEl = h("p", { class: "error" });
   errorEl.hidden = true;
 
   const body = h(
     "div",
     { class: "form settings" },
+    suggestions.length ? groupList : null,
     h("div", { class: "section-title first" }, h("span", {}, "Терминал")),
     h(
       "label",
@@ -78,13 +149,31 @@ export async function openSettings(): Promise<boolean> {
       "Кликните по полю и нажмите новое сочетание. Если копирование назначено на Ctrl+C, оно срабатывает только при выделенном тексте — без выделения Ctrl+C, как обычно, прерывает процесс.",
     ),
 
-    h("div", { class: "section-title" }, h("span", {}, "Новые хосты")),
-    h("label", { class: "field" }, h("span", {}, "Пользователь по умолчанию"), defaultUser),
+    h("div", { class: "section-title" }, h("span", {}, "Пользователи по умолчанию")),
+    h("label", { class: "field" }, h("span", {}, "Глобальный пользователь"), defaultUser),
     h(
       "p",
       { class: "muted small" },
-      "Подставляется при создании хоста и при импорте из ~/.ssh/config, если в конфиге не указан User.",
+      "Приоритет: пользователь хоста → пользователь группы → глобальный пользователь. Также используется при импорте из ~/.ssh/config, если в конфиге не указан User.",
     ),
+    h(
+      "div",
+      { class: "section-title" },
+      h("span", {}, "Пользователи групп"),
+      h(
+        "button",
+        {
+          class: "btn small",
+          type: "button",
+          onclick: () => {
+            groupRows.push({ group: "", username: "" });
+            renderGroupRows();
+          },
+        },
+        "+ Группа",
+      ),
+    ),
+    groupRowsEl,
     errorEl,
   );
 
@@ -101,11 +190,32 @@ export async function openSettings(): Promise<boolean> {
     }
     if (keyCopy.value === keyPaste.value) return fail("Копирование и вставка не могут использовать одно сочетание.");
 
+    const defUser = defaultUser.value.trim();
+    if (defUser && !isValidUsername(defUser)) {
+      return fail("Глобальный пользователь содержит недопустимые символы.");
+    }
+
+    const groupUsernames: Record<string, string> = Object.create(null);
+    for (const row of groupRows) {
+      const g = row.group.trim();
+      const u = row.username.trim();
+      if (!g && !u) continue;
+      if (!g) return fail("Укажите название группы.");
+      if (!u) return fail(`Укажите пользователя для группы «${g}».`);
+      if (!isValidGroupName(g)) return fail(`Название группы «${g}» содержит управляющие символы.`);
+      if (!isValidUsername(u)) return fail(`Пользователь для группы «${g}» содержит недопустимые символы.`);
+      if (Object.prototype.hasOwnProperty.call(groupUsernames, g)) {
+        return fail(`Группа «${g}» указана более одного раза.`);
+      }
+      groupUsernames[g] = u;
+    }
+
     const next: Settings = {
       copyOnSelect: copyOnSelect.checked,
       keyCopy: keyCopy.value,
       keyPaste: keyPaste.value,
-      defaultUsername: defaultUser.value.trim(),
+      defaultUsername: defUser,
+      groupUsernames,
     };
     try {
       await saveSettings(next);

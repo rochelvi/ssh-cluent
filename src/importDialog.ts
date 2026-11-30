@@ -2,6 +2,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { api, errorMessage, Forward, Host, ImportCandidate } from "./api";
 import { clear, h } from "./dom";
 import { showModal } from "./modal";
+import { getSettings, resolveUsername } from "./settings";
 
 const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|::1)$/i;
 
@@ -14,10 +15,13 @@ function exposed(forwards: Forward[]): string[] {
 
 function alreadyExists(c: ImportCandidate, hosts: Host[]) {
   const x = c.host;
+  const settings = getSettings();
   return hosts.some(
     (y) =>
       y.label.toLowerCase() === x.label.toLowerCase() ||
-      (y.hostname.toLowerCase() === x.hostname.toLowerCase() && y.port === x.port && y.username === x.username),
+      (y.hostname.toLowerCase() === x.hostname.toLowerCase() &&
+        y.port === x.port &&
+        resolveUsername(y, settings).username === x.username),
   );
 }
 

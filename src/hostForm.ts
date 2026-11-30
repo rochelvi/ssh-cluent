@@ -3,7 +3,7 @@ import { homeDir } from "@tauri-apps/api/path";
 import { api, errorMessage, Forward, ForwardKind, Host } from "./api";
 import { clear, h } from "./dom";
 import { showModal } from "./modal";
-import { getSettings } from "./settings";
+import { getSettings, isValidGroupName, isValidUsername, resolveInheritedUsername } from "./settings";
 
 const KIND_LABEL: Record<ForwardKind, string> = {
   local: "Локальный (-L)",
@@ -16,20 +16,50 @@ const KIND_LABEL: Record<ForwardKind, string> = {
  * With `duplicate`, the form is pre-filled from `existing` but saves a new host
  * (same name — the user renames it).
  */
-export async function editHost(existing?: Host, opts: { duplicate?: boolean } = {}): Promise<boolean> {
+export async function editHost(
+  existing?: Host,
+  opts: { duplicate?: boolean; groups?: string[] } = {},
+): Promise<boolean> {
   const duplicate = !!opts.duplicate && !!existing;
   const forwards: Forward[] = structuredClone(existing?.forwards ?? []);
   if (duplicate) for (const f of forwards) f.id = "";
 
+  const settings = getSettings();
+  const groupSuggestions = [...new Set([...(opts.groups ?? []), ...Object.keys(settings.groupUsernames)])]
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b));
+  const datalistId = "host-groups-list";
+  const groupList = h(
+    "datalist",
+    { id: datalistId },
+    ...groupSuggestions.map((g) => h("option", { value: g })),
+  );
+
   const label = h("input", { value: existing?.label ?? "", placeholder: "Например: prod-web" });
-  const group = h("input", { value: existing?.group ?? "", placeholder: "Без группы" });
+  const group = h("input", {
+    value: existing?.group ?? "",
+    placeholder: "Без группы",
+    list: groupSuggestions.length ? datalistId : undefined,
+  });
   const hostname = h("input", { value: existing?.hostname ?? "", placeholder: "192.168.1.10 или example.com", spellcheck: false });
   const port = h("input", { type: "number", min: 1, max: 65535, value: String(existing?.port ?? 22) });
   const username = h("input", {
-    value: existing?.username ?? getSettings().defaultUsername,
+    value: existing?.username ?? "",
     placeholder: "например, root",
     spellcheck: false,
   });
+  const syncUserPlaceholder = () => {
+    const inherited = resolveInheritedUsername(group.value.trim(), settings);
+    if (inherited.source === "group") {
+      username.placeholder = `Из группы: ${inherited.username}`;
+    } else if (inherited.source === "global") {
+      username.placeholder = `Глобальный: ${inherited.username}`;
+    } else {
+      username.placeholder = "например, root";
+    }
+  };
+  group.addEventListener("input", syncUserPlaceholder);
+  syncUserPlaceholder();
   const auth = h(
     "select",
     {},
@@ -111,6 +141,7 @@ export async function editHost(existing?: Host, opts: { duplicate?: boolean } = 
   const body = h(
     "div",
     { class: "form" },
+    groupSuggestions.length ? groupList : null,
     h("div", { class: "grid2" },
       h("label", { class: "field" }, h("span", {}, "Название"), label),
       h("label", { class: "field" }, h("span", {}, "Группа"), group),
@@ -146,8 +177,15 @@ export async function editHost(existing?: Host, opts: { duplicate?: boolean } = 
       return false;
     };
     const p = Number(port.value);
+    const grp = group.value.trim();
+    const rawUser = username.value.trim();
+    const inherited = resolveInheritedUsername(grp, settings);
     if (!hostname.value.trim()) return showError("Укажите адрес хоста");
-    if (!username.value.trim()) return showError("Укажите пользователя");
+    if (!isValidGroupName(grp)) return showError("Название группы содержит управляющие символы");
+    if (rawUser && !isValidUsername(rawUser)) return showError("Имя пользователя содержит недопустимые символы");
+    if (!rawUser && !inherited.username) {
+      return showError("Укажите пользователя (или задайте его для группы / в настройках)");
+    }
     if (!(p >= 1 && p <= 65535)) return showError("Порт должен быть от 1 до 65535");
     if (auth.value === "key" && !keyPath.value.trim()) return showError("Укажите файл приватного ключа");
     for (const f of forwards) {
@@ -158,10 +196,10 @@ export async function editHost(existing?: Host, opts: { duplicate?: boolean } = 
     const host: Host = {
       id: duplicate ? "" : (existing?.id ?? ""),
       label: label.value.trim(),
-      group: group.value.trim(),
+      group: grp,
       hostname: hostname.value.trim(),
       port: p,
-      username: username.value.trim(),
+      username: rawUser,
       auth: auth.value as Host["auth"],
       keyPath: auth.value === "key" ? keyPath.value.trim() : null,
       forwards,
