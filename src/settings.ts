@@ -1,4 +1,5 @@
 import { api, Host, Settings } from "./api";
+import { DEFAULT_THEME, isThemeId } from "./themes";
 
 export const DEFAULT_SETTINGS: Settings = {
   copyOnSelect: false,
@@ -6,6 +7,8 @@ export const DEFAULT_SETTINGS: Settings = {
   keyPaste: "Ctrl+V",
   defaultUsername: "",
   groupUsernames: {},
+  theme: DEFAULT_THEME,
+  groupThemes: {},
 };
 
 const CONTROL_CHARS = /[\x00-\x1f\x7f-\x9f]/;
@@ -38,7 +41,52 @@ function normalizeSettings(raw: Partial<Settings> | null | undefined): Settings 
     keyPaste: typeof raw?.keyPaste === "string" ? raw.keyPaste : DEFAULT_SETTINGS.keyPaste,
     defaultUsername: typeof raw?.defaultUsername === "string" ? raw.defaultUsername.trim() : "",
     groupUsernames: sanitizeGroupUsernames(raw?.groupUsernames),
+    theme: isThemeId(raw?.theme) ? raw.theme : DEFAULT_THEME,
+    groupThemes: sanitizeGroupThemes(raw?.groupThemes),
   };
+}
+
+export function sanitizeGroupThemes(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = Object.create(null);
+  if (!raw || typeof raw !== "object") return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const group = k.trim();
+    if (group && isThemeId(v)) out[group] = v;
+  }
+  return out;
+}
+
+export function getGroupTheme(group: string, settings: Settings = current): string {
+  const g = group.trim();
+  const map = settings.groupThemes;
+  if (!g || !map || !Object.prototype.hasOwnProperty.call(map, g)) return "";
+  return isThemeId(map[g]) ? map[g] : "";
+}
+
+export function resolveInheritedTheme(
+  group: string,
+  settings: Settings = current,
+): { theme: string; source: "group" | "global" } {
+  const groupTheme = getGroupTheme(group, settings);
+  if (groupTheme) return { theme: groupTheme, source: "group" };
+  return { theme: isThemeId(settings.theme) ? settings.theme : DEFAULT_THEME, source: "global" };
+}
+
+export function resolveTheme(
+  host: Pick<Host, "theme" | "group">,
+  settings: Settings = current,
+): { theme: string; source: "host" | "group" | "global" } {
+  if (isThemeId(host.theme)) return { theme: host.theme, source: "host" };
+  return resolveInheritedTheme(host.group, settings);
+}
+
+export async function setGroupTheme(group: string, theme: string) {
+  const g = group.trim();
+  if (!g) return;
+  const groupThemes = sanitizeGroupThemes(current.groupThemes);
+  if (isThemeId(theme)) groupThemes[g] = theme;
+  else delete groupThemes[g];
+  await saveSettings({ ...current, groupThemes });
 }
 
 let current: Settings = normalizeSettings(DEFAULT_SETTINGS);

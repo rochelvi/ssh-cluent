@@ -22,6 +22,7 @@ export interface Host {
   auth: AuthMethod;
   keyPath: string | null;
   forwards: Forward[];
+  theme: string;
 }
 
 export type ShellEvent =
@@ -75,6 +76,8 @@ export interface Settings {
   keyPaste: string;
   defaultUsername: string;
   groupUsernames: Record<string, string>;
+  theme: string;
+  groupThemes: Record<string, string>;
 }
 
 export interface ImportCandidate {

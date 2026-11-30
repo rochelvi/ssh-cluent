@@ -1,7 +1,16 @@
 import "@xterm/xterm/css/xterm.css";
+import "@fontsource/jetbrains-mono/latin-400.css";
+import "@fontsource/jetbrains-mono/latin-500.css";
+import "@fontsource/jetbrains-mono/latin-600.css";
+import "@fontsource/jetbrains-mono/latin-700.css";
+import "@fontsource/jetbrains-mono/cyrillic-400.css";
+import "@fontsource/jetbrains-mono/cyrillic-500.css";
+import "@fontsource/jetbrains-mono/cyrillic-600.css";
+import "@fontsource/jetbrains-mono/cyrillic-700.css";
 import "./styles.css";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, errorMessage, Host } from "./api";
 import { clear, h } from "./dom";
 import { editHost } from "./hostForm";
@@ -9,18 +18,22 @@ import { importSshConfig } from "./importDialog";
 import { alertDialog, confirmDialog, showModal } from "./modal";
 import { SessionTab } from "./session";
 import {
+  getGroupTheme,
   getGroupUsername,
   getSettings,
   isValidUsername,
   loadSettings,
   resolveUsername,
-  setGroupUsername,
+  saveSettings,
 } from "./settings";
+import { applyTheme, themeLabel, themeSelect } from "./themes";
 import { openSettings } from "./settingsDialog";
 
 const tabbar = document.getElementById("tabbar")!;
 const views = document.getElementById("views")!;
 const home = document.getElementById("view-home")!;
+const statusbar = document.getElementById("statusbar")!;
+const appWindow = getCurrentWindow();
 
 let hosts: Host[] = [];
 const tabs: SessionTab[] = [];
@@ -34,14 +47,19 @@ document.addEventListener("contextmenu", (e) => {
   if (!t.closest("input, textarea")) e.preventDefault();
 });
 
+function refreshThemes() {
+  applyTheme(document.documentElement, getSettings().theme);
+  for (const t of tabs) t.refreshTheme();
+}
+
 function knownGroups(): string[] {
   const s = getSettings();
-  return [...new Set([...hosts.map((x) => x.group.trim()), ...Object.keys(s.groupUsernames)])]
+  return [...new Set([...hosts.map((x) => x.group.trim()), ...Object.keys(s.groupUsernames), ...Object.keys(s.groupThemes)])]
     .filter(Boolean)
     .sort((a, b) => a.localeCompare(b));
 }
 
-async function editGroupUser(groupName: string) {
+async function editGroup(groupName: string) {
   const s = getSettings();
   const currentUser = getGroupUsername(groupName, s);
   const globalUser = s.defaultUsername.trim();
@@ -50,6 +68,7 @@ async function editGroupUser(groupName: string) {
     placeholder: globalUser ? `Глобальный: ${globalUser}` : "например, deploy",
     spellcheck: false,
   });
+  const theme = themeSelect(getGroupTheme(groupName, s), `Наследовать (глобальная: ${themeLabel(s.theme)})`);
   const errorEl = h("p", { class: "error" });
   errorEl.hidden = true;
 
@@ -62,6 +81,12 @@ async function editGroupUser(groupName: string) {
       { class: "muted small" },
       `Используется для всех хостов в группе «${groupName}», у которых не указан собственный пользователь. Оставьте поле пустым, чтобы использовать глобального пользователя.`,
     ),
+    h("label", { class: "field" }, h("span", {}, "Тема группы"), theme),
+    h(
+      "p",
+      { class: "muted small" },
+      "Тема применяется к сессиям хостов группы, у которых не задана собственная тема.",
+    ),
     errorEl,
   );
 
@@ -73,7 +98,14 @@ async function editGroupUser(groupName: string) {
       return false;
     }
     try {
-      await setGroupUsername(groupName, val);
+      const cur = getSettings();
+      const groupUsernames = { ...cur.groupUsernames };
+      const groupThemes = { ...cur.groupThemes };
+      if (val) groupUsernames[groupName] = val;
+      else delete groupUsernames[groupName];
+      if (theme.value) groupThemes[groupName] = theme.value;
+      else delete groupThemes[groupName];
+      await saveSettings({ ...cur, groupUsernames, groupThemes });
       return true;
     } catch (e) {
       errorEl.textContent = errorMessage(e);
@@ -86,15 +118,37 @@ async function editGroupUser(groupName: string) {
     validate,
   });
   if (r === "save") {
+    refreshThemes();
     renderGrid();
     renderTabs();
   }
 }
 
+function displayVersion(v: string): string {
+  return v.endsWith("-pre") ? `pre-${v.slice(0, -4)}` : v;
+}
+
+function winBtn(cls: string, title: string, glyph: string, onclick: () => void) {
+  return h("button", { class: "win-btn " + cls, title, tabindex: -1, onclick }, glyph);
+}
+
+function renderStatus() {
+  clear(statusbar);
+  const t = tabs.find((x) => x.id === active);
+  statusbar.append(
+    ...(t ? [t.statusEl] : []),
+    h("div", { class: "spacer" }),
+    h("span", { class: "version", title: "Cluent" }, appVersion ? displayVersion(appVersion) : ""),
+  );
+}
+
 function renderTabs() {
   clear(tabbar);
+  renderStatus();
+  const activeTab = tabs.find((x) => x.id === active);
   tabbar.append(
-    h("div", { class: "brand", title: appVersion ? `Cluent ${appVersion}` : "Cluent" }, h("img", { src: "/icon.svg", alt: "" }), "Cluent", appVersion ? h("span", { class: "version" }, `v${appVersion}`) : null),
+    h("div", { class: "brand", title: "Cluent" }, h("img", { src: "/icon.svg", alt: "" })),
+    ...(activeTab ? [activeTab.switcher] : []),
     h("button", { class: "tab" + (active === "home" ? " active" : ""), onclick: () => activate("home") }, "Хосты"),
   );
   for (const t of tabs) {
@@ -125,7 +179,7 @@ function renderTabs() {
     );
   }
   tabbar.append(
-    h("div", { class: "spacer" }),
+    h("div", { class: "spacer", "data-tauri-drag-region": true }),
     h(
       "button",
       {
@@ -133,12 +187,20 @@ function renderTabs() {
         title: "Настройки",
         onclick: async () => {
           if (await openSettings(knownGroups())) {
+            refreshThemes();
             renderGrid();
             renderTabs();
           }
         },
       },
       "⚙",
+    ),
+    h(
+      "div",
+      { class: "win-controls" },
+      winBtn("", "Свернуть", "–", () => appWindow.minimize()),
+      winBtn("", "Развернуть", "□", () => appWindow.toggleMaximize()),
+      winBtn("close", "Закрыть", "✕", () => appWindow.close()),
     ),
   );
 }
@@ -265,6 +327,7 @@ function renderGrid() {
   for (const name of names) {
     const items = groups.get(name)!.sort((a, b) => a.label.localeCompare(b.label));
     const groupUser = name ? getGroupUsername(name, settings) : "";
+    const groupTheme = name ? getGroupTheme(name, settings) : "";
     const groupUserBtn = name
       ? h(
           "button",
@@ -273,10 +336,10 @@ function renderGrid() {
             type: "button",
             title: groupUser
               ? `Пользователь группы: ${groupUser} (нажмите, чтобы изменить)`
-              : "Задать пользователя для группы",
-            onclick: () => editGroupUser(name),
+              : "Задать пользователя и тему для группы",
+            onclick: () => editGroup(name),
           },
-          groupUser ? `${groupUser} ✎` : "+ пользователь",
+          groupUser ? `${groupUser} ✎` : "+ пользователь / тема",
         )
       : null;
 
@@ -284,7 +347,7 @@ function renderGrid() {
       h(
         "section",
         { class: "group" },
-        h("h3", {}, name || "Без группы", h("span", { class: "count" }, String(items.length)), groupUserBtn),
+        h("h3", {}, name || "Без группы", h("span", { class: "count" }, String(items.length)), groupUserBtn, groupTheme ? h("span", { class: "badge", title: "Тема группы" }, themeLabel(groupTheme)) : null),
         h("div", { class: "cards" }, ...items.map((x) => card(x, settings))),
       ),
     );
@@ -388,4 +451,7 @@ getVersion()
   .catch(() => {
     /* version is cosmetic */
   });
-loadSettings().finally(refreshHosts);
+loadSettings().finally(() => {
+  refreshThemes();
+  refreshHosts();
+});

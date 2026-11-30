@@ -79,6 +79,9 @@ pub struct Host {
     pub key_path: Option<String>,
     #[serde(default)]
     pub forwards: Vec<Forward>,
+    /// Per-host theme override; empty means inherit from group / global.
+    #[serde(default)]
+    pub theme: String,
 }
 
 pub struct Store {
@@ -146,6 +149,8 @@ impl Store {
             bail!("Название содержит управляющие символы");
         }
         validate_group_name(&host.group)?;
+        host.theme = host.theme.trim().to_string();
+        validate_theme_optional(&host.theme)?;
         if let Some(path) = &host.key_path {
             require_local_path(&expand_home(path.trim()))?;
         }
@@ -199,6 +204,16 @@ pub fn validate_username(u: &str) -> Result<()> {
     Ok(())
 }
 
+pub const THEMES: &[&str] = &["flexoki-dark", "flexoki-light"];
+
+/// Empty means "inherit"; otherwise must be a known theme id.
+pub fn validate_theme_optional(t: &str) -> Result<()> {
+    if !t.is_empty() && !THEMES.contains(&t) {
+        bail!("Неизвестная тема: {t}");
+    }
+    Ok(())
+}
+
 pub fn validate_group_name(g: &str) -> Result<()> {
     if g.chars().any(char::is_control) {
         bail!("Название группы содержит управляющие символы");
@@ -246,6 +261,7 @@ mod tests {
             auth: AuthMethod::Password,
             key_path: None,
             forwards: Vec::new(),
+            theme: String::new(),
         }
     }
 
