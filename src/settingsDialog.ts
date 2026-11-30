@@ -181,6 +181,7 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
     const fail = (msg: string) => {
       errorEl.textContent = msg;
       errorEl.hidden = false;
+      errorEl.scrollIntoView({ block: "nearest" });
       return false;
     };
     for (const [name, field] of [["копирования", keyCopy], ["вставки", keyPaste]] as const) {
