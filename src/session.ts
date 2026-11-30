@@ -233,7 +233,11 @@ export class SessionTab {
   private enableGpuRenderer() {
     try {
       const webgl = new WebglAddon();
-      webgl.onContextLoss(() => webgl.dispose());
+      webgl.onContextLoss(() => {
+        webgl.dispose();
+        // The DOM renderer measures cells differently, so the grid has to be re-fitted.
+        requestAnimationFrame(() => this.fitNow());
+      });
       this.term.loadAddon(webgl);
     } catch {
       /* no WebGL2: keep the DOM renderer */
