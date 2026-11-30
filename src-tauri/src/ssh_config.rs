@@ -368,6 +368,7 @@ pub fn parse(path: &Path, default_user: &str) -> Result<Vec<Candidate>> {
                 auth,
                 key_path: key_path.map(|p| p.display().to_string()),
                 forwards,
+                theme: String::new(),
             },
         });
     }
