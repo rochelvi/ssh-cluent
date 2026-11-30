@@ -1,5 +1,6 @@
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { WebglAddon } from "@xterm/addon-webgl";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { api, errorMessage, ForwardStatus, HostKeyError, Host, isCmdError, ShellEvent } from "./api";
 import { clear, h } from "./dom";
@@ -228,6 +229,17 @@ export class SessionTab {
     this.term.paste(text);
   }
 
+  /** The default DOM renderer is too slow for full-screen TUIs; fall back to it only if WebGL is unavailable. */
+  private enableGpuRenderer() {
+    try {
+      const webgl = new WebglAddon();
+      webgl.onContextLoss(() => webgl.dispose());
+      this.term.loadAddon(webgl);
+    } catch {
+      /* no WebGL2: keep the DOM renderer */
+    }
+  }
+
   private fitNow() {
     if (this.el.hidden || this.mode !== "terminal" || !this.opened) return;
     try {
@@ -374,6 +386,7 @@ export class SessionTab {
     if (!this.opened) {
       this.term.open(this.termEl);
       this.opened = true;
+      this.enableGpuRenderer();
     }
     const user = this.effectiveUsername;
     this.endpointEl.textContent = `${user || "?"}@${this.host.hostname}:${this.host.port}`;
