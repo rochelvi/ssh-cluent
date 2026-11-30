@@ -4,7 +4,9 @@ use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf, sync::Mutex};
 
-use crate::store::{validate_group_name, validate_username, Host};
+use crate::store::{validate_group_name, validate_theme_optional, validate_username, Host};
+
+pub const DEFAULT_THEME: &str = "flexoki-dark";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
@@ -20,11 +22,17 @@ pub struct Settings {
     pub default_username: String,
     /// Per-group fallback user, keyed by exact trimmed group name.
     pub group_usernames: BTreeMap<String, String>,
+    /// Global theme id (e.g. "flexoki-dark").
+    pub theme: String,
+    /// Per-group theme override, keyed by exact trimmed group name.
+    pub group_themes: BTreeMap<String, String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            theme: DEFAULT_THEME.into(),
+            group_themes: BTreeMap::new(),
             copy_on_select: false,
             key_copy: "Ctrl+C".into(),
             key_paste: "Ctrl+V".into(),
@@ -55,7 +63,24 @@ impl Settings {
             }
         }
 
+        let theme = self.theme.trim();
+        let theme = if theme.is_empty() { DEFAULT_THEME } else { theme };
+        validate_theme_optional(theme)?;
+        let mut group_themes = BTreeMap::new();
+        for (raw_group, raw_theme) in &self.group_themes {
+            let group = raw_group.trim();
+            let t = raw_theme.trim();
+            if group.is_empty() || t.is_empty() {
+                continue;
+            }
+            validate_group_name(group)?;
+            validate_theme_optional(t)?;
+            group_themes.insert(group.to_string(), t.to_string());
+        }
+
         Ok(Self {
+            theme: theme.to_string(),
+            group_themes,
             copy_on_select: self.copy_on_select,
             key_copy: self.key_copy.clone(),
             key_paste: self.key_paste.clone(),
@@ -140,6 +165,7 @@ mod tests {
             auth: AuthMethod::Password,
             key_path: None,
             forwards: Vec::new(),
+            theme: String::new(),
         }
     }
 

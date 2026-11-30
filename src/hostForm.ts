@@ -3,7 +3,8 @@ import { homeDir } from "@tauri-apps/api/path";
 import { api, errorMessage, Forward, ForwardKind, Host } from "./api";
 import { clear, h } from "./dom";
 import { showModal } from "./modal";
-import { getSettings, isValidGroupName, isValidUsername, resolveInheritedUsername } from "./settings";
+import { getSettings, isValidGroupName, isValidUsername, resolveInheritedTheme, resolveInheritedUsername } from "./settings";
+import { themeLabel, themeSelect } from "./themes";
 
 const KIND_LABEL: Record<ForwardKind, string> = {
   local: "Локальный (-L)",
@@ -25,7 +26,7 @@ export async function editHost(
   if (duplicate) for (const f of forwards) f.id = "";
 
   const settings = getSettings();
-  const groupSuggestions = [...new Set([...(opts.groups ?? []), ...Object.keys(settings.groupUsernames)])]
+  const groupSuggestions = [...new Set([...(opts.groups ?? []), ...Object.keys(settings.groupUsernames), ...Object.keys(settings.groupThemes)])]
     .filter(Boolean)
     .sort((a, b) => a.localeCompare(b));
   const datalistId = "host-groups-list";
@@ -58,8 +59,17 @@ export async function editHost(
       username.placeholder = "например, root";
     }
   };
-  group.addEventListener("input", syncUserPlaceholder);
+  const theme = themeSelect(existing?.theme ?? "", "Наследовать");
+  const syncThemeInherit = () => {
+    const inherited = resolveInheritedTheme(group.value.trim(), settings);
+    theme.options[0].textContent = `Наследовать (${inherited.source === "group" ? "группа" : "глобальная"}: ${themeLabel(inherited.theme)})`;
+  };
+  group.addEventListener("input", () => {
+    syncUserPlaceholder();
+    syncThemeInherit();
+  });
   syncUserPlaceholder();
+  syncThemeInherit();
   const auth = h(
     "select",
     {},
@@ -155,6 +165,7 @@ export async function editHost(
       h("label", { class: "field" }, h("span", {}, "Аутентификация"), auth),
     ),
     keyRow,
+    h("label", { class: "field" }, h("span", {}, "Тема"), theme),
     h("div", { class: "section-title" },
       h("span", {}, "Проброс портов"),
       h("button", {
@@ -204,6 +215,7 @@ export async function editHost(
       auth: auth.value as Host["auth"],
       keyPath: auth.value === "key" ? keyPath.value.trim() : null,
       forwards,
+      theme: theme.value,
     };
     try {
       await api.saveHost(host);

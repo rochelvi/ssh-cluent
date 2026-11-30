@@ -4,34 +4,11 @@ import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { api, errorMessage, ForwardStatus, HostKeyError, Host, isCmdError, ShellEvent } from "./api";
 import { clear, h } from "./dom";
 import { confirmDialog, promptText } from "./modal";
-import { comboFromEvent, getSettings, isValidUsername, resolveUsername } from "./settings";
+import { comboFromEvent, getSettings, isValidUsername, resolveTheme, resolveUsername } from "./settings";
 import { SftpPanel } from "./sftp";
+import { applyTheme, terminalTheme } from "./themes";
 
 export type SessionStatus = "connecting" | "connected" | "closed";
-
-const THEME = {
-  background: "#0f141b",
-  foreground: "#d6dde6",
-  cursor: "#5eead4",
-  cursorAccent: "#0f141b",
-  selectionBackground: "#2a3a4a",
-  black: "#1b222c",
-  red: "#f47174",
-  green: "#7ee0a1",
-  yellow: "#f2cc6b",
-  blue: "#6cb6ff",
-  magenta: "#d39bff",
-  cyan: "#5eead4",
-  white: "#d6dde6",
-  brightBlack: "#5c6773",
-  brightRed: "#ff8f91",
-  brightGreen: "#9ff0bb",
-  brightYellow: "#ffdd8a",
-  brightBlue: "#8fcaff",
-  brightMagenta: "#e2b8ff",
-  brightCyan: "#8ff5e6",
-  brightWhite: "#ffffff",
-};
 
 const encoder = new TextEncoder();
 
@@ -53,6 +30,10 @@ export class SessionTab {
   private readonly sftpEl: HTMLElement;
   private readonly fwdEl: HTMLElement;
   private readonly endpointEl: HTMLElement;
+  /** SSH / SFTP switcher; mounted in the top bar while this tab is active. */
+  readonly switcher: HTMLElement;
+  /** Endpoint, tunnels and reconnect; mounted in the bottom status bar while this tab is active. */
+  readonly statusEl: HTMLElement;
   private readonly modeBtns: Record<"terminal" | "sftp", HTMLButtonElement>;
   private readonly reconnectBtn: HTMLButtonElement;
   private readonly resizeObserver: ResizeObserver;
@@ -71,13 +52,13 @@ export class SessionTab {
     private readonly onChange: () => void,
   ) {
     this.term = new Terminal({
-      fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace',
+      fontFamily: '"JetBrains Mono", "Cascadia Mono", Consolas, "Courier New", monospace',
       fontSize: 14,
       lineHeight: 1.15,
       cursorBlink: true,
       scrollback: 10000,
       allowProposedApi: true,
-      theme: THEME,
+      theme: terminalTheme(resolveTheme(host, getSettings()).theme),
     });
     this.term.loadAddon(this.fit);
 
@@ -86,28 +67,18 @@ export class SessionTab {
     this.sftpEl.hidden = true;
     this.fwdEl = h("div", { class: "fwd-chips" });
     this.modeBtns = {
-      terminal: h("button", { class: "seg active", onclick: () => this.setMode("terminal") }, "Терминал"),
+      terminal: h("button", { class: "seg active", onclick: () => this.setMode("terminal") }, "SSH"),
       sftp: h("button", { class: "seg", onclick: () => this.setMode("sftp") }, "SFTP"),
     };
     this.reconnectBtn = h("button", { class: "btn small", onclick: () => this.start() }, "Переподключить");
     this.reconnectBtn.hidden = true;
     this.endpointEl = h("span", { class: "muted small" }, `${this.effectiveUsername || "?"}@${host.hostname}:${host.port}`);
 
-    this.el = h(
-      "div",
-      { class: "view session" },
-      h(
-        "div",
-        { class: "session-toolbar" },
-        h("div", { class: "segmented" }, this.modeBtns.terminal, this.modeBtns.sftp),
-        this.fwdEl,
-        h("div", { class: "spacer" }),
-        this.endpointEl,
-        this.reconnectBtn,
-      ),
-      h("div", { class: "session-body" }, this.termEl, this.sftpEl),
-    );
+    this.switcher = h("div", { class: "segmented" }, this.modeBtns.terminal, this.modeBtns.sftp);
+    this.statusEl = h("div", { class: "status-session" }, this.endpointEl, this.fwdEl, this.reconnectBtn);
+    this.el = h("div", { class: "view session" }, h("div", { class: "session-body" }, this.termEl, this.sftpEl));
     this.el.hidden = true;
+    applyTheme(this.el, resolveTheme(host, getSettings()).theme);
 
     this.term.onData((d) => {
       if (this.status === "connected") this.send(encoder.encode(d));
@@ -170,6 +141,13 @@ export class SessionTab {
 
     this.resizeObserver = new ResizeObserver(() => this.fitNow());
     this.resizeObserver.observe(this.termEl);
+  }
+
+  /** Re-resolves host -> group -> global theme (after settings changed). */
+  refreshTheme() {
+    const { theme } = resolveTheme(this.host, getSettings());
+    applyTheme(this.el, theme);
+    this.term.options.theme = terminalTheme(theme);
   }
 
   get title() {
@@ -372,6 +350,8 @@ export class SessionTab {
 
   private async connectLoop() {
     if (!this.opened) {
+      await document.fonts.load('14px "JetBrains Mono"').catch(() => {});
+      if (this.disposed) return;
       this.term.open(this.termEl);
       this.opened = true;
     }
