@@ -4,7 +4,7 @@ import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { api, errorMessage, ForwardStatus, HostKeyError, Host, isCmdError, ShellEvent } from "./api";
 import { clear, h } from "./dom";
 import { confirmDialog, promptText } from "./modal";
-import { comboFromEvent, getSettings } from "./settings";
+import { comboFromEvent, getSettings, isValidUsername, resolveUsername } from "./settings";
 import { SftpPanel } from "./sftp";
 
 export type SessionStatus = "connecting" | "connected" | "closed";
@@ -52,6 +52,7 @@ export class SessionTab {
   private readonly termEl: HTMLElement;
   private readonly sftpEl: HTMLElement;
   private readonly fwdEl: HTMLElement;
+  private readonly endpointEl: HTMLElement;
   private readonly modeBtns: Record<"terminal" | "sftp", HTMLButtonElement>;
   private readonly reconnectBtn: HTMLButtonElement;
   private readonly resizeObserver: ResizeObserver;
@@ -90,6 +91,7 @@ export class SessionTab {
     };
     this.reconnectBtn = h("button", { class: "btn small", onclick: () => this.start() }, "Переподключить");
     this.reconnectBtn.hidden = true;
+    this.endpointEl = h("span", { class: "muted small" }, `${this.effectiveUsername || "?"}@${host.hostname}:${host.port}`);
 
     this.el = h(
       "div",
@@ -100,7 +102,7 @@ export class SessionTab {
         h("div", { class: "segmented" }, this.modeBtns.terminal, this.modeBtns.sftp),
         this.fwdEl,
         h("div", { class: "spacer" }),
-        h("span", { class: "muted small" }, `${host.username}@${host.hostname}:${host.port}`),
+        this.endpointEl,
         this.reconnectBtn,
       ),
       h("div", { class: "session-body" }, this.termEl, this.sftpEl),
@@ -344,9 +346,14 @@ export class SessionTab {
     );
   }
 
+  get effectiveUsername(): string {
+    return resolveUsername(this.host, getSettings()).username;
+  }
+
   private async askSecret(reason: string | null): Promise<string | null> {
     const isKey = this.host.auth === "key";
-    const r = await promptText(isKey ? "Парольная фраза ключа" : `Пароль для ${this.host.username}@${this.host.hostname}`, isKey ? "Парольная фраза" : "Пароль", {
+    const user = this.effectiveUsername;
+    const r = await promptText(isKey ? "Парольная фраза ключа" : `Пароль для ${user}@${this.host.hostname}`, isKey ? "Парольная фраза" : "Пароль", {
       password: true,
       hint: reason ?? undefined,
     });
@@ -368,9 +375,17 @@ export class SessionTab {
       this.term.open(this.termEl);
       this.opened = true;
     }
+    const user = this.effectiveUsername;
+    this.endpointEl.textContent = `${user || "?"}@${this.host.hostname}:${this.host.port}`;
     this.setStatus("connecting");
     this.fitNow();
-    this.term.write(`\x1b[90mПодключение к ${this.host.username}@${this.host.hostname}:${this.host.port}…\x1b[0m\r\n`);
+    if (!user) {
+      return this.fail("Не указано имя пользователя (задайте в хосте, в группе или в настройках)");
+    }
+    if (!isValidUsername(user)) {
+      return this.fail("Имя пользователя содержит недопустимые символы");
+    }
+    this.term.write(`\x1b[90mПодключение к ${user}@${this.host.hostname}:${this.host.port}…\x1b[0m\r\n`);
 
     let secret: string | null = null;
     if (this.host.auth === "password") {
