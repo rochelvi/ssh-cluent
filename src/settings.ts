@@ -1,29 +1,104 @@
-import { api, Settings } from "./api";
+import { api, Host, Settings } from "./api";
 
 export const DEFAULT_SETTINGS: Settings = {
   copyOnSelect: false,
   keyCopy: "Ctrl+C",
   keyPaste: "Ctrl+V",
   defaultUsername: "",
+  groupUsernames: {},
 };
 
-let current: Settings = { ...DEFAULT_SETTINGS };
+const CONTROL_CHARS = /[\x00-\x1f\x7f-\x9f]/;
+const INVALID_USERNAME_CHARS = /[\s\x00-\x1f\x7f-\x9f]/;
+
+export function isValidUsername(username: string): boolean {
+  return !INVALID_USERNAME_CHARS.test(username);
+}
+
+export function isValidGroupName(group: string): boolean {
+  return !CONTROL_CHARS.test(group);
+}
+
+export function sanitizeGroupUsernames(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = Object.create(null);
+  if (!raw || typeof raw !== "object") return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v !== "string") continue;
+    const group = k.trim();
+    const user = v.trim();
+    if (group && user) out[group] = user;
+  }
+  return out;
+}
+
+function normalizeSettings(raw: Partial<Settings> | null | undefined): Settings {
+  return {
+    copyOnSelect: typeof raw?.copyOnSelect === "boolean" ? raw.copyOnSelect : DEFAULT_SETTINGS.copyOnSelect,
+    keyCopy: typeof raw?.keyCopy === "string" ? raw.keyCopy : DEFAULT_SETTINGS.keyCopy,
+    keyPaste: typeof raw?.keyPaste === "string" ? raw.keyPaste : DEFAULT_SETTINGS.keyPaste,
+    defaultUsername: typeof raw?.defaultUsername === "string" ? raw.defaultUsername.trim() : "",
+    groupUsernames: sanitizeGroupUsernames(raw?.groupUsernames),
+  };
+}
+
+let current: Settings = normalizeSettings(DEFAULT_SETTINGS);
 
 export function getSettings(): Settings {
   return current;
 }
 
+export function getGroupUsername(group: string, settings: Settings = current): string {
+  const g = group.trim();
+  if (!g) return "";
+  const map = settings.groupUsernames;
+  if (!map || !Object.prototype.hasOwnProperty.call(map, g)) return "";
+  const val = map[g];
+  return typeof val === "string" ? val.trim() : "";
+}
+
+export type UsernameSource = "host" | "group" | "global" | "none";
+
+export function resolveInheritedUsername(
+  group: string,
+  settings: Settings = current,
+): { username: string; source: "group" | "global" | "none" } {
+  const groupUser = getGroupUsername(group, settings);
+  if (groupUser) return { username: groupUser, source: "group" };
+  const globalUser = settings.defaultUsername.trim();
+  if (globalUser) return { username: globalUser, source: "global" };
+  return { username: "", source: "none" };
+}
+
+export function resolveUsername(
+  host: Pick<Host, "username" | "group">,
+  settings: Settings = current,
+): { username: string; source: UsernameSource } {
+  const hostUser = host.username.trim();
+  if (hostUser) return { username: hostUser, source: "host" };
+  return resolveInheritedUsername(host.group, settings);
+}
+
 export async function loadSettings() {
   try {
-    current = { ...DEFAULT_SETTINGS, ...(await api.getSettings()) };
+    current = normalizeSettings(await api.getSettings());
   } catch {
-    current = { ...DEFAULT_SETTINGS };
+    current = normalizeSettings(DEFAULT_SETTINGS);
   }
 }
 
 export async function saveSettings(next: Settings) {
-  await api.setSettings(next);
-  current = { ...next };
+  const saved = await api.setSettings(next);
+  current = normalizeSettings(saved);
+}
+
+export async function setGroupUsername(group: string, username: string) {
+  const g = group.trim();
+  if (!g) return;
+  const u = username.trim();
+  const groupUsernames = sanitizeGroupUsernames(current.groupUsernames);
+  if (u) groupUsernames[g] = u;
+  else delete groupUsernames[g];
+  await saveSettings({ ...current, groupUsernames });
 }
 
 const MODIFIER_KEYS = new Set(["Control", "Shift", "Alt", "Meta", "AltGraph"]);

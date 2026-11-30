@@ -45,7 +45,8 @@ fn hosts_list(state: State<'_, AppState>) -> CmdResult<Vec<store::Host>> {
 
 #[tauri::command]
 fn host_save(state: State<'_, AppState>, host: store::Host) -> CmdResult<store::Host> {
-    Ok(state.store.upsert(host)?)
+    let settings = state.settings.get();
+    Ok(state.store.upsert(host, &settings)?)
 }
 
 #[tauri::command]
@@ -54,7 +55,10 @@ fn settings_get(state: State<'_, AppState>) -> settings::Settings {
 }
 
 #[tauri::command]
-fn settings_set(state: State<'_, AppState>, settings: settings::Settings) -> CmdResult<()> {
+fn settings_set(
+    state: State<'_, AppState>,
+    settings: settings::Settings,
+) -> CmdResult<settings::Settings> {
     Ok(state.settings.set(&settings)?)
 }
 
@@ -112,7 +116,9 @@ async fn ssh_connect(
     secret: Option<String>,
     on_event: Channel<ssh::ShellEvent>,
 ) -> CmdResult<ConnectResult> {
-    let host = state.store.get(&host_id)?;
+    let mut host = state.store.get(&host_id)?;
+    let settings = state.settings.get();
+    host.username = settings::resolve_username(&host, &settings)?;
     let (session, forwards) =
         ssh::Session::connect(&host, secret, state.known.clone(), cols, rows, on_event).await?;
     let session_id = uuid::Uuid::new_v4().to_string();
