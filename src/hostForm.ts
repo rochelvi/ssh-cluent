@@ -174,6 +174,7 @@ export async function editHost(
     const showError = (msg: string) => {
       errorEl.textContent = msg;
       errorEl.hidden = false;
+      errorEl.scrollIntoView({ block: "nearest" });
       return false;
     };
     const p = Number(port.value);
