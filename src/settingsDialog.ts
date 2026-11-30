@@ -10,6 +10,7 @@ import {
   isValidUsername,
   saveSettings,
 } from "./settings";
+import { themeSelect } from "./themes";
 
 /** Read-only input that records the next key combination pressed in it. */
 function keyCapture(value: string) {
@@ -38,12 +39,15 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
   const keyCopy = keyCapture(s.keyCopy);
   const keyPaste = keyCapture(s.keyPaste);
   const defaultUser = h("input", { value: s.defaultUsername, placeholder: "например, root", spellcheck: false });
-  const groupRows: Array<{ group: string; username: string }> = Object.entries(s.groupUsernames)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([group, username]) => ({ group, username }));
+  const globalTheme = themeSelect(s.theme);
+  const groupRows: Array<{ group: string; username: string; theme: string }> = [
+    ...new Set([...Object.keys(s.groupUsernames), ...Object.keys(s.groupThemes)]),
+  ]
+    .sort((a, b) => a.localeCompare(b))
+    .map((group) => ({ group, username: s.groupUsernames[group] ?? "", theme: s.groupThemes[group] ?? "" }));
 
   const datalistId = "settings-groups-list";
-  const suggestions = [...new Set([...knownGroups, ...Object.keys(s.groupUsernames)])]
+  const suggestions = [...new Set([...knownGroups, ...Object.keys(s.groupUsernames), ...Object.keys(s.groupThemes)])]
     .filter(Boolean)
     .sort((a, b) => a.localeCompare(b));
   const groupList = h(
@@ -73,6 +77,8 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
         placeholder: "Пользователь",
         spellcheck: false,
       });
+      const tSelect = themeSelect(row.theme, "Тема: как глобальная");
+      tSelect.addEventListener("change", () => (row.theme = tSelect.value));
       gInput.addEventListener("input", () => (row.group = gInput.value));
       uInput.addEventListener("input", () => (row.username = uInput.value));
       groupRowsEl.append(
@@ -81,6 +87,7 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
           { class: "group-user-row" },
           gInput,
           uInput,
+          tSelect,
           h(
             "button",
             {
@@ -107,7 +114,7 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
     "div",
     { class: "form settings" },
     suggestions.length ? groupList : null,
-    h("div", { class: "section-title first" }, h("span", {}, "Терминал")),
+    h("div", { class: "section-title" }, h("span", {}, "Терминал")),
     h(
       "label",
       { class: "toggle-row" },
@@ -149,6 +156,14 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
       "Кликните по полю и нажмите новое сочетание. Если копирование назначено на Ctrl+C, оно срабатывает только при выделенном тексте — без выделения Ctrl+C, как обычно, прерывает процесс.",
     ),
 
+    h("div", { class: "section-title first" }, h("span", {}, "Тема оформления")),
+    h("label", { class: "field" }, h("span", {}, "Глобальная тема"), globalTheme),
+    h(
+      "p",
+      { class: "muted small" },
+      "Тема интерфейса. Группы и хосты могут переопределить её для своих сессий (терминал и SFTP): тема хоста → тема группы → глобальная тема.",
+    ),
+
     h("div", { class: "section-title" }, h("span", {}, "Пользователи по умолчанию")),
     h("label", { class: "field" }, h("span", {}, "Глобальный пользователь"), defaultUser),
     h(
@@ -159,14 +174,14 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
     h(
       "div",
       { class: "section-title" },
-      h("span", {}, "Пользователи групп"),
+      h("span", {}, "Группы: пользователь и тема"),
       h(
         "button",
         {
           class: "btn small",
           type: "button",
           onclick: () => {
-            groupRows.push({ group: "", username: "" });
+            groupRows.push({ group: "", username: "", theme: "" });
             renderGroupRows();
           },
         },
@@ -197,18 +212,22 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
     }
 
     const groupUsernames: Record<string, string> = Object.create(null);
+    const groupThemes: Record<string, string> = Object.create(null);
+    const seen: Record<string, boolean> = Object.create(null);
     for (const row of groupRows) {
       const g = row.group.trim();
       const u = row.username.trim();
-      if (!g && !u) continue;
+      if (!g && !u && !row.theme) continue;
       if (!g) return fail("Укажите название группы.");
-      if (!u) return fail(`Укажите пользователя для группы «${g}».`);
+      if (!u && !row.theme) return fail(`Укажите пользователя или тему для группы «${g}».`);
       if (!isValidGroupName(g)) return fail(`Название группы «${g}» содержит управляющие символы.`);
-      if (!isValidUsername(u)) return fail(`Пользователь для группы «${g}» содержит недопустимые символы.`);
-      if (Object.prototype.hasOwnProperty.call(groupUsernames, g)) {
+      if (u && !isValidUsername(u)) return fail(`Пользователь для группы «${g}» содержит недопустимые символы.`);
+      if (Object.prototype.hasOwnProperty.call(seen, g)) {
         return fail(`Группа «${g}» указана более одного раза.`);
       }
-      groupUsernames[g] = u;
+      seen[g] = true;
+      if (u) groupUsernames[g] = u;
+      if (row.theme) groupThemes[g] = row.theme;
     }
 
     const next: Settings = {
@@ -217,6 +236,8 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
       keyPaste: keyPaste.value,
       defaultUsername: defUser,
       groupUsernames,
+      theme: globalTheme.value,
+      groupThemes,
     };
     try {
       await saveSettings(next);
