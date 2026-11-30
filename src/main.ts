@@ -6,9 +6,16 @@ import { api, errorMessage, Host } from "./api";
 import { clear, h } from "./dom";
 import { editHost } from "./hostForm";
 import { importSshConfig } from "./importDialog";
-import { alertDialog, confirmDialog } from "./modal";
+import { alertDialog, confirmDialog, showModal } from "./modal";
 import { SessionTab } from "./session";
-import { loadSettings } from "./settings";
+import {
+  getGroupUsername,
+  getSettings,
+  isValidUsername,
+  loadSettings,
+  resolveUsername,
+  setGroupUsername,
+} from "./settings";
 import { openSettings } from "./settingsDialog";
 
 const tabbar = document.getElementById("tabbar")!;
@@ -27,7 +34,62 @@ document.addEventListener("contextmenu", (e) => {
   if (!t.closest("input, textarea")) e.preventDefault();
 });
 
-// ---------- tabs ----------
+function knownGroups(): string[] {
+  const s = getSettings();
+  return [...new Set([...hosts.map((x) => x.group.trim()), ...Object.keys(s.groupUsernames)])]
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b));
+}
+
+async function editGroupUser(groupName: string) {
+  const s = getSettings();
+  const currentUser = getGroupUsername(groupName, s);
+  const globalUser = s.defaultUsername.trim();
+  const input = h("input", {
+    value: currentUser,
+    placeholder: globalUser ? `Глобальный: ${globalUser}` : "например, deploy",
+    spellcheck: false,
+  });
+  const errorEl = h("p", { class: "error" });
+  errorEl.hidden = true;
+
+  const body = h(
+    "div",
+    { class: "form" },
+    h("label", { class: "field" }, h("span", {}, "Пользователь группы"), input),
+    h(
+      "p",
+      { class: "muted small" },
+      `Используется для всех хостов в группе «${groupName}», у которых не указан собственный пользователь. Оставьте поле пустым, чтобы использовать глобального пользователя.`,
+    ),
+    errorEl,
+  );
+
+  const validate = async () => {
+    const val = input.value.trim();
+    if (val && !isValidUsername(val)) {
+      errorEl.textContent = "Имя пользователя содержит недопустимые символы";
+      errorEl.hidden = false;
+      return false;
+    }
+    try {
+      await setGroupUsername(groupName, val);
+      return true;
+    } catch (e) {
+      errorEl.textContent = errorMessage(e);
+      errorEl.hidden = false;
+      return false;
+    }
+  };
+
+  const r = await showModal(`Группа «${groupName}»`, body, [{ label: "Сохранить", value: "save", kind: "primary" }], {
+    validate,
+  });
+  if (r === "save") {
+    renderGrid();
+    renderTabs();
+  }
+}
 
 function renderTabs() {
   clear(tabbar);
@@ -41,7 +103,7 @@ function renderTabs() {
         "div",
         {
           class: "tab" + (active === t.id ? " active" : ""),
-          title: `${t.host.username}@${t.host.hostname}`,
+          title: `${t.effectiveUsername || "?"}@${t.host.hostname}`,
           onclick: () => activate(t.id),
           onauxclick: (e: MouseEvent) => e.button === 1 && closeTab(t),
         },
@@ -64,7 +126,20 @@ function renderTabs() {
   }
   tabbar.append(
     h("div", { class: "spacer" }),
-    h("button", { class: "icon-btn gear", title: "Настройки", onclick: () => openSettings() }, "⚙"),
+    h(
+      "button",
+      {
+        class: "icon-btn gear",
+        title: "Настройки",
+        onclick: async () => {
+          if (await openSettings(knownGroups())) {
+            renderGrid();
+            renderTabs();
+          }
+        },
+      },
+      "⚙",
+    ),
   );
 }
 
@@ -76,6 +151,14 @@ function activate(id: string) {
 }
 
 async function openHost(host: Host) {
+  const eff = resolveUsername(host, getSettings());
+  if (!eff.username) {
+    await alertDialog(
+      "Не указан пользователь",
+      `Для хоста «${host.label}» не задан пользователь ни в хосте, ни в группе, ни в настройках.`,
+    );
+    return;
+  }
   const tab = new SessionTab({ ...host }, renderTabs);
   tabs.push(tab);
   views.append(tab.el);
@@ -125,7 +208,7 @@ home.append(
       {
         class: "btn primary",
         onclick: async () => {
-          if (await editHost()) refreshHosts();
+          if (await editHost(undefined, { groups: knownGroups() })) refreshHosts();
         },
       },
       "+ Новый хост",
@@ -145,10 +228,13 @@ async function refreshHosts() {
 
 function renderGrid() {
   clear(grid);
+  const settings = getSettings();
   const q = filter.trim().toLowerCase();
-  const list = hosts.filter((x) =>
-    !q || [x.label, x.hostname, x.username, x.group].some((s) => s.toLowerCase().includes(q)),
-  );
+  const list = hosts.filter((x) => {
+    if (!q) return true;
+    const effUser = resolveUsername(x, settings).username;
+    return [x.label, x.hostname, x.username, effUser, x.group].some((s) => s.toLowerCase().includes(q));
+  });
 
   if (hosts.length === 0) {
     grid.append(
@@ -158,7 +244,7 @@ function renderGrid() {
         h("img", { src: "/icon.svg", alt: "", class: "empty-logo" }),
         h("h2", {}, "Добро пожаловать в Cluent"),
         h("p", { class: "muted" }, "Полностью офлайн SSH-клиент: данные хранятся только на этом компьютере, никакой телеметрии."),
-        h("button", { class: "btn primary", onclick: async () => (await editHost()) && refreshHosts() }, "Добавить первый хост"),
+        h("button", { class: "btn primary", onclick: async () => (await editHost(undefined, { groups: knownGroups() })) && refreshHosts() }, "Добавить первый хост"),
       ),
     );
     return;
@@ -178,18 +264,44 @@ function renderGrid() {
 
   for (const name of names) {
     const items = groups.get(name)!.sort((a, b) => a.label.localeCompare(b.label));
+    const groupUser = name ? getGroupUsername(name, settings) : "";
+    const groupUserBtn = name
+      ? h(
+          "button",
+          {
+            class: "group-user-btn" + (groupUser ? " is-set" : ""),
+            type: "button",
+            title: groupUser
+              ? `Пользователь группы: ${groupUser} (нажмите, чтобы изменить)`
+              : "Задать пользователя для группы",
+            onclick: () => editGroupUser(name),
+          },
+          groupUser ? `${groupUser} ✎` : "+ пользователь",
+        )
+      : null;
+
     grid.append(
       h(
         "section",
         { class: "group" },
-        h("h3", {}, name || "Без группы", h("span", { class: "count" }, String(items.length))),
-        h("div", { class: "cards" }, ...items.map(card)),
+        h("h3", {}, name || "Без группы", h("span", { class: "count" }, String(items.length)), groupUserBtn),
+        h("div", { class: "cards" }, ...items.map((x) => card(x, settings))),
       ),
     );
   }
 }
 
-function card(x: Host) {
+function card(x: Host, settings = getSettings()) {
+  const eff = resolveUsername(x, settings);
+  const subTitle =
+    eff.source === "group"
+      ? `Пользователь из группы «${x.group}»`
+      : eff.source === "global"
+        ? "Глобальный пользователь"
+        : eff.source === "none"
+          ? "Пользователь не задан"
+          : undefined;
+
   return h(
     "div",
     { class: "host-card", title: "Подключиться", onclick: () => openHost(x) },
@@ -198,12 +310,17 @@ function card(x: Host) {
       "div",
       { class: "info" },
       h("div", { class: "label" }, x.label),
-      h("div", { class: "sub" }, `${x.username}@${x.hostname}${x.port !== 22 ? `:${x.port}` : ""}`),
+      h(
+        "div",
+        { class: "sub", title: subTitle },
+        `${eff.username || "?"}@${x.hostname}${x.port !== 22 ? `:${x.port}` : ""}`,
+      ),
       h(
         "div",
         { class: "badges" },
         h("span", { class: "badge" }, x.auth === "key" ? "ключ" : "пароль"),
         x.forwards.length ? h("span", { class: "badge" }, `туннели: ${x.forwards.length}`) : null,
+        eff.source === "none" ? h("span", { class: "badge warn-badge" }, "нет пользователя") : null,
       ),
     ),
     h(
@@ -216,7 +333,7 @@ function card(x: Host) {
           title: "Редактировать",
           onclick: async (e: MouseEvent) => {
             e.stopPropagation();
-            if (await editHost(x)) refreshHosts();
+            if (await editHost(x, { groups: knownGroups() })) refreshHosts();
           },
         },
         "✎",
@@ -228,7 +345,7 @@ function card(x: Host) {
           title: "Дублировать",
           onclick: async (e: MouseEvent) => {
             e.stopPropagation();
-            if (await editHost(x, { duplicate: true })) refreshHosts();
+            if (await editHost(x, { duplicate: true, groups: knownGroups() })) refreshHosts();
           },
         },
         "⧉",

@@ -6,7 +6,10 @@ use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Mutex};
 
-use crate::local_path::{expand_home, require_local_path};
+use crate::{
+    local_path::{expand_home, require_local_path},
+    settings::{resolve_username, Settings},
+};
 
 /// Service name under which older versions saved secrets in Windows Credential
 /// Manager. Used only to wipe those leftovers.
@@ -129,19 +132,20 @@ impl Store {
             .context("host not found")
     }
 
-    pub fn upsert(&self, mut host: Host) -> Result<Host> {
+    pub fn upsert(&self, mut host: Host, settings: &Settings) -> Result<Host> {
         host.hostname = host.hostname.trim().to_string();
         host.username = host.username.trim().to_string();
+        host.group = host.group.trim().to_string();
+        host.label = host.label.trim().to_string();
         validate_hostname(&host.hostname)?;
+        validate_username(&host.username)?;
         if host.username.is_empty() {
-            bail!("Не указано имя пользователя");
+            resolve_username(&host, settings)?;
         }
-        if host.username.chars().any(|c| c.is_control() || c.is_whitespace()) {
-            bail!("Имя пользователя содержит недопустимые символы");
+        if host.label.chars().any(char::is_control) {
+            bail!("Название содержит управляющие символы");
         }
-        if host.label.chars().any(char::is_control) || host.group.chars().any(char::is_control) {
-            bail!("Название или группа содержат управляющие символы");
-        }
+        validate_group_name(&host.group)?;
         if let Some(path) = &host.key_path {
             require_local_path(&expand_home(path.trim()))?;
         }
@@ -153,7 +157,7 @@ impl Store {
                 validate_hostname(&f.target_host)?;
             }
         }
-        if host.label.trim().is_empty() {
+        if host.label.is_empty() {
             host.label = host.hostname.clone();
         }
         if host.id.is_empty() {
@@ -188,6 +192,20 @@ impl Store {
     }
 }
 
+pub fn validate_username(u: &str) -> Result<()> {
+    if u.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        bail!("Имя пользователя содержит недопустимые символы");
+    }
+    Ok(())
+}
+
+pub fn validate_group_name(g: &str) -> Result<()> {
+    if g.chars().any(char::is_control) {
+        bail!("Название группы содержит управляющие символы");
+    }
+    Ok(())
+}
+
 /// A host name / IP literal: no whitespace, control characters or the
 /// characters that have meaning in known_hosts patterns and ssh syntax.
 pub fn validate_hostname(h: &str) -> Result<()> {
@@ -210,5 +228,65 @@ pub fn validate_hostname(h: &str) -> Result<()> {
 fn purge_legacy_secret(id: &str) {
     if let Ok(e) = keyring::Entry::new(LEGACY_KEYRING_SERVICE, id) {
         let _ = e.delete_credential();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn host_in(group: &str, username: &str) -> Host {
+        Host {
+            id: String::new(),
+            label: "srv".into(),
+            group: group.into(),
+            hostname: "10.0.0.2".into(),
+            port: 22,
+            username: username.into(),
+            auth: AuthMethod::Password,
+            key_path: None,
+            forwards: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn upsert_supports_group_and_global_username_inheritance() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path().join("hosts.json"));
+
+        let empty_settings = Settings::default();
+        // No user anywhere -> rejected
+        assert!(store.upsert(host_in("prod", ""), &empty_settings).is_err());
+
+        // Group user configured -> empty host username allowed and group is trimmed
+        let mut group_settings = Settings::default();
+        group_settings
+            .group_usernames
+            .insert("prod".into(), "deploy".into());
+        let saved = store
+            .upsert(host_in("  prod  ", "   "), &group_settings)
+            .unwrap();
+        assert_eq!(saved.group, "prod");
+        assert_eq!(saved.username, "");
+
+        // Invalid explicit username is still rejected even when group has a user
+        assert!(store
+            .upsert(host_in("prod", "bad user"), &group_settings)
+            .is_err());
+
+        // Global user configured -> empty host username in another group allowed
+        let global_settings = Settings {
+            default_username: "ubuntu".into(),
+            ..Default::default()
+        };
+        let saved_global = store
+            .upsert(host_in("staging", ""), &global_settings)
+            .unwrap();
+        assert_eq!(saved_global.username, "");
+
+        // Control chars in group rejected
+        assert!(store
+            .upsert(host_in("prod\x07", "root"), &empty_settings)
+            .is_err());
     }
 }

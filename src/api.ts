@@ -74,6 +74,7 @@ export interface Settings {
   keyCopy: string;
   keyPaste: string;
   defaultUsername: string;
+  groupUsernames: Record<string, string>;
 }
 
 export interface ImportCandidate {
@@ -90,7 +91,7 @@ export const api = {
   listHosts: () => invoke<Host[]>("hosts_list"),
   saveHost: (host: Host) => invoke<Host>("host_save", { host }),
   getSettings: () => invoke<Settings>("settings_get"),
-  setSettings: (settings: Settings) => invoke<void>("settings_set", { settings }),
+  setSettings: (settings: Settings) => invoke<Settings>("settings_set", { settings }),
   sshConfigPreview: (path: string | null) => invoke<ImportPreview>("ssh_config_preview", { path }),
   deleteHost: (id: string) => invoke<void>("host_delete", { id }),
   trustHostKey: (host: string, port: number, keyLine: string) =>
