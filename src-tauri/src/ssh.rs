@@ -459,6 +459,12 @@ async fn authenticate(handle: &mut SshHandle, host: &Host, secret: Option<String
     }
 }
 
+/// Output is coalesced before it crosses the IPC boundary: a full-screen TUI
+/// redraw arrives as many small SSH packets, and one webview message per packet
+/// makes the terminal repaint far more often than it can keep up with.
+const OUTPUT_FLUSH_DELAY: Duration = Duration::from_millis(4);
+const OUTPUT_FLUSH_BYTES: usize = 256 * 1024;
+
 async fn shell_loop(
     mut channel: russh::Channel<client::Msg>,
     mut rx: mpsc::UnboundedReceiver<ShellCmd>,
@@ -466,18 +472,38 @@ async fn shell_loop(
 ) {
     let b64 = base64::engine::general_purpose::STANDARD;
     let mut reason = None;
+    let mut out: Vec<u8> = Vec::new();
+    let mut deadline: Option<tokio::time::Instant> = None;
+    let flush = |out: &mut Vec<u8>| {
+        if !out.is_empty() {
+            let _ = events.send(ShellEvent::Data { data: b64.encode(&out[..]) });
+            out.clear();
+        }
+    };
     loop {
         tokio::select! {
             msg = channel.wait() => match msg {
                 Some(ChannelMsg::Data { ref data }) | Some(ChannelMsg::ExtendedData { ref data, .. }) => {
-                    let _ = events.send(ShellEvent::Data { data: b64.encode(&data[..]) });
+                    out.extend_from_slice(&data[..]);
+                    if out.len() >= OUTPUT_FLUSH_BYTES {
+                        flush(&mut out);
+                        deadline = None;
+                    } else if deadline.is_none() {
+                        deadline = Some(tokio::time::Instant::now() + OUTPUT_FLUSH_DELAY);
+                    }
                 }
                 Some(ChannelMsg::ExitStatus { exit_status }) => {
+                    flush(&mut out);
+                    deadline = None;
                     let _ = events.send(ShellEvent::Exit { code: exit_status });
                 }
                 Some(ChannelMsg::Close) | None => break,
                 _ => {}
             },
+            _ = tokio::time::sleep_until(deadline.unwrap_or_else(tokio::time::Instant::now)), if deadline.is_some() => {
+                flush(&mut out);
+                deadline = None;
+            }
             cmd = rx.recv() => match cmd {
                 Some(ShellCmd::Input(bytes)) => {
                     if let Err(e) = channel.data(&bytes[..]).await {
@@ -495,6 +521,7 @@ async fn shell_loop(
             }
         }
     }
+    flush(&mut out);
     let _ = events.send(ShellEvent::Closed { reason });
 }
 
