@@ -4,7 +4,10 @@ import { api, errorMessage, Forward, ForwardKind, Host } from "./api";
 import { clear, h } from "./dom";
 import { showModal } from "./modal";
 import { getSettings, isValidGroupName, isValidUsername, resolveInheritedTheme, resolveInheritedUsername } from "./settings";
-import { themeLabel, themeSelect } from "./themes";
+import { ICON_GROUPS, ICON_LABELS, renderIcon } from "./icons";
+import { accentPicker, themeLabel, themeSelect } from "./themes";
+
+const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i;
 
 const KIND_LABEL: Record<ForwardKind, string> = {
   local: "Локальный (-L)",
@@ -106,6 +109,31 @@ export async function editHost(
   auth.addEventListener("change", syncAuth);
   syncAuth();
 
+  let icon = existing?.icon ?? "";
+  const iconBtns: Array<[string, HTMLButtonElement]> = [];
+  const iconOption = (id: string, title: string, text?: string) => {
+    const btn = h("button", { class: "icon-opt", type: "button", title });
+    if (text !== undefined) btn.textContent = text;
+    else renderIcon(btn, id);
+    btn.addEventListener("click", () => {
+      icon = id;
+      for (const [i, b] of iconBtns) b.classList.toggle("selected", i === id);
+    });
+    btn.classList.toggle("selected", id === icon);
+    iconBtns.push([id, btn]);
+    return btn;
+  };
+  const iconPicker = h(
+    "div",
+    { class: "icon-picker" },
+    h("div", { class: "icon-grid" }, iconOption("", "По умолчанию: первая буква названия", "Aa")),
+    ...ICON_GROUPS.flatMap((g) => [
+      h("div", { class: "icon-group-title" }, g.title),
+      h("div", { class: "icon-grid" }, ...g.ids.map((id) => iconOption(id, ICON_LABELS[id] ?? id.toUpperCase()))),
+    ]),
+  );
+  const accent = accentPicker(existing?.accent ?? "", { hint: "Наследовать" });
+
   const fwdList = h("div", { class: "fwd-list" });
   const renderForwards = () => {
     clear(fwdList);
@@ -121,6 +149,13 @@ export async function editHost(
       const tPort = h("input", { type: "number", value: f.targetPort ? String(f.targetPort) : "", placeholder: "порт", class: "w-port" });
       const target = h("span", { class: "row tight" }, h("span", { class: "arrow" }, "→"), tHost, tPort);
       target.hidden = f.kind === "dynamic";
+      const external = h("input", { type: "checkbox", checked: f.allowExternal });
+      const externalRow = h(
+        "label",
+        { class: "check fwd-external" },
+        external,
+        "Открыть порт для сети: он станет доступен всем устройствам в вашей сети",
+      );
       const sync = () => {
         f.kind = kind.value as ForwardKind;
         f.bindHost = bindHost.value.trim();
@@ -128,17 +163,26 @@ export async function editHost(
         f.targetHost = tHost.value.trim();
         f.targetPort = Number(tPort.value) || 0;
         target.hidden = f.kind === "dynamic";
+        const exposed = f.kind !== "remote" && !LOOPBACK.test(f.bindHost || "127.0.0.1");
+        externalRow.hidden = !exposed;
+        f.allowExternal = exposed && external.checked;
       };
-      for (const el of [kind, bindHost, bindPort, tHost, tPort]) el.addEventListener("input", sync);
+      sync();
+      for (const el of [kind, bindHost, bindPort, tHost, tPort, external]) el.addEventListener("input", sync);
       fwdList.append(
         h(
           "div",
-          { class: "fwd-row" },
-          kind,
-          bindHost,
-          bindPort,
-          target,
-          h("button", { class: "icon-btn", title: "Удалить", type: "button", onclick: () => { forwards.splice(i, 1); renderForwards(); } }, "✕"),
+          { class: "fwd-item" },
+          h(
+            "div",
+            { class: "fwd-row" },
+            kind,
+            bindHost,
+            bindPort,
+            target,
+            h("button", { class: "icon-btn", title: "Удалить", type: "button", onclick: () => { forwards.splice(i, 1); renderForwards(); } }, "✕"),
+          ),
+          externalRow,
         ),
       );
     });
@@ -166,13 +210,15 @@ export async function editHost(
     ),
     keyRow,
     h("label", { class: "field" }, h("span", {}, "Тема"), theme),
+    h("div", { class: "field" }, h("span", {}, "Цвет (— наследовать от группы / глобального)"), accent.el),
+    h("div", { class: "field" }, h("span", {}, "Иконка"), iconPicker),
     h("div", { class: "section-title" },
       h("span", {}, "Проброс портов"),
       h("button", {
         class: "btn small",
         type: "button",
         onclick: () => {
-          forwards.push({ id: "", kind: "local", bindHost: "127.0.0.1", bindPort: 0, targetHost: "", targetPort: 0 });
+          forwards.push({ id: "", kind: "local", bindHost: "127.0.0.1", bindPort: 0, targetHost: "", targetPort: 0, allowExternal: false });
           renderForwards();
         },
       }, "+ Правило"),
@@ -216,6 +262,8 @@ export async function editHost(
       keyPath: auth.value === "key" ? keyPath.value.trim() : null,
       forwards,
       theme: theme.value,
+      accent: accent.value,
+      icon,
     };
     try {
       await api.saveHost(host);

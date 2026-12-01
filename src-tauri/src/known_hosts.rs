@@ -43,7 +43,7 @@ impl KnownHosts {
     }
 
     pub fn check(&self, host: &str, port: u16, key: &PublicKey) -> Result<KeyCheck> {
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let pat = pattern(host, port);
         let line = key.to_openssh()?;
         let mut parts = line.split_whitespace();
@@ -85,7 +85,7 @@ impl KnownHosts {
         let algo = parts.next().unwrap_or_default().to_string();
         let b64 = parts.next().unwrap_or_default().to_string();
 
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let pat = pattern(host, port);
         let existing = self.read()?;
         let parent = self.path.parent().context("Не найдена папка known_hosts")?;

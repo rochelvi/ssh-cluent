@@ -4,9 +4,10 @@ use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf, sync::Mutex};
 
-use crate::store::{validate_group_name, validate_theme_optional, validate_username, Host};
+use crate::store::{validate_accent, validate_accent_optional, validate_group_name, validate_theme_optional, validate_username, Host};
 
 pub const DEFAULT_THEME: &str = "flexoki-dark";
+pub const DEFAULT_ACCENT: &str = "blue";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
@@ -24,15 +25,21 @@ pub struct Settings {
     pub group_usernames: BTreeMap<String, String>,
     /// Global theme id (e.g. "flexoki-dark").
     pub theme: String,
+    /// Accent color name from the Flexoki palette (e.g. "blue").
+    pub accent: String,
     /// Per-group theme override, keyed by exact trimmed group name.
     pub group_themes: BTreeMap<String, String>,
+    /// Per-group accent color override, keyed by exact trimmed group name.
+    pub group_accents: BTreeMap<String, String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: DEFAULT_THEME.into(),
+            accent: DEFAULT_ACCENT.into(),
             group_themes: BTreeMap::new(),
+            group_accents: BTreeMap::new(),
             copy_on_select: false,
             key_copy: "Ctrl+C".into(),
             key_paste: "Ctrl+V".into(),
@@ -66,6 +73,9 @@ impl Settings {
         let theme = self.theme.trim();
         let theme = if theme.is_empty() { DEFAULT_THEME } else { theme };
         validate_theme_optional(theme)?;
+        let accent = self.accent.trim();
+        let accent = if accent.is_empty() { DEFAULT_ACCENT } else { accent };
+        validate_accent(accent)?;
         let mut group_themes = BTreeMap::new();
         for (raw_group, raw_theme) in &self.group_themes {
             let group = raw_group.trim();
@@ -78,8 +88,22 @@ impl Settings {
             group_themes.insert(group.to_string(), t.to_string());
         }
 
+        let mut group_accents = BTreeMap::new();
+        for (raw_group, raw_accent) in &self.group_accents {
+            let group = raw_group.trim();
+            let a = raw_accent.trim();
+            if group.is_empty() || a.is_empty() {
+                continue;
+            }
+            validate_group_name(group)?;
+            validate_accent_optional(a)?;
+            group_accents.insert(group.to_string(), a.to_string());
+        }
+
         Ok(Self {
+            group_accents,
             theme: theme.to_string(),
+            accent: accent.to_string(),
             group_themes,
             copy_on_select: self.copy_on_select,
             key_copy: self.key_copy.clone(),
@@ -132,7 +156,7 @@ impl SettingsStore {
     }
 
     pub fn get(&self) -> Settings {
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         std::fs::read(&self.path)
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
@@ -141,7 +165,7 @@ impl SettingsStore {
 
     pub fn set(&self, settings: &Settings) -> Result<Settings> {
         let normalized = settings.normalized()?;
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let tmp = self.path.with_extension("json.tmp");
         std::fs::write(&tmp, serde_json::to_vec_pretty(&normalized)?).context("writing settings")?;
         std::fs::rename(&tmp, &self.path).context("replacing settings")?;
@@ -166,6 +190,8 @@ mod tests {
             key_path: None,
             forwards: Vec::new(),
             theme: String::new(),
+            accent: String::new(),
+            icon: String::new(),
         }
     }
 
@@ -267,6 +293,34 @@ mod tests {
         dup.group_usernames.insert("prod".into(), "alice".into());
         dup.group_usernames.insert(" prod ".into(), "bob".into());
         assert!(store.set(&dup).is_err());
+    }
+
+    #[test]
+    fn validates_theme_accent_and_group_overrides() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path().join("settings.json"));
+
+        let defaults = store.set(&Settings { theme: "  ".into(), accent: "".into(), ..Default::default() }).unwrap();
+        assert_eq!((defaults.theme.as_str(), defaults.accent.as_str()), ("flexoki-dark", "blue"));
+
+        for bad in [
+            Settings { theme: "neon".into(), ..Default::default() },
+            Settings { accent: "pink".into(), ..Default::default() },
+            Settings { group_themes: [("prod".into(), "neon".into())].into(), ..Default::default() },
+            Settings { group_accents: [("prod".into(), "<b>".into())].into(), ..Default::default() },
+        ] {
+            assert!(store.set(&bad).is_err());
+        }
+
+        let ok = Settings {
+            group_themes: [(" prod ".into(), "flexoki-light".into()), ("empty".into(), " ".into())].into(),
+            group_accents: [(" prod ".into(), "red".into())].into(),
+            ..Default::default()
+        };
+        let saved = store.set(&ok).unwrap();
+        assert_eq!(saved.group_themes.len(), 1);
+        assert_eq!(saved.group_themes["prod"], "flexoki-light");
+        assert_eq!(saved.group_accents["prod"], "red");
     }
 
     #[test]

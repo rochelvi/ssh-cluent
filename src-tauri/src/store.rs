@@ -45,9 +45,24 @@ pub struct Forward {
     pub target_host: String,
     #[serde(default)]
     pub target_port: u16,
+    /// Explicit consent to listen on a non-loopback address (reachable from the network).
+    #[serde(default)]
+    pub allow_external: bool,
+}
+
+/// `localhost` or a loopback IP literal.
+pub fn is_loopback_host(host: &str) -> bool {
+    let h = host.trim().trim_start_matches('[').trim_end_matches(']');
+    h.eq_ignore_ascii_case("localhost") || h.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
 impl Forward {
+    /// Local and dynamic forwards listen on this machine; binding them to a
+    /// non-loopback address needs explicit consent. (-R binds on the server.)
+    pub fn needs_consent(&self) -> bool {
+        self.kind != ForwardKind::Remote && !is_loopback_host(&self.bind_host)
+    }
+
     pub fn describe(&self) -> String {
         match self.kind {
             ForwardKind::Local => format!(
@@ -82,6 +97,12 @@ pub struct Host {
     /// Per-host theme override; empty means inherit from group / global.
     #[serde(default)]
     pub theme: String,
+    /// Per-host accent color override; empty means inherit from group / global.
+    #[serde(default)]
+    pub accent: String,
+    /// Card icon id; empty means the first letter of the name.
+    #[serde(default)]
+    pub icon: String,
 }
 
 pub struct Store {
@@ -113,7 +134,7 @@ impl Store {
     }
 
     pub fn list(&self) -> Result<Vec<Host>> {
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         self.load()
     }
 
@@ -128,7 +149,7 @@ impl Store {
     }
 
     pub fn get(&self, id: &str) -> Result<Host> {
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         self.load()?
             .into_iter()
             .find(|h| h.id == id)
@@ -151,6 +172,10 @@ impl Store {
         validate_group_name(&host.group)?;
         host.theme = host.theme.trim().to_string();
         validate_theme_optional(&host.theme)?;
+        host.accent = host.accent.trim().to_string();
+        validate_accent_optional(&host.accent)?;
+        host.icon = host.icon.trim().to_string();
+        validate_icon_optional(&host.icon)?;
         if let Some(path) = &host.key_path {
             require_local_path(&expand_home(path.trim()))?;
         }
@@ -175,9 +200,20 @@ impl Store {
             if f.bind_host.trim().is_empty() {
                 f.bind_host = "127.0.0.1".into();
             }
+            f.bind_host = f.bind_host.trim().to_string();
+            if f.needs_consent() {
+                if !f.allow_external {
+                    bail!(
+                        "Правило {} открывает порт для всей сети. Разрешите это явно в правиле проброса или используйте 127.0.0.1",
+                        f.describe()
+                    );
+                }
+            } else {
+                f.allow_external = false;
+            }
         }
 
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut hosts = self.load()?;
         match hosts.iter_mut().find(|h| h.id == host.id) {
             Some(existing) => *existing = host.clone(),
@@ -188,7 +224,7 @@ impl Store {
     }
 
     pub fn delete(&self, id: &str) -> Result<()> {
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut hosts = self.load()?;
         hosts.retain(|h| h.id != id);
         self.save(&hosts)?;
@@ -205,6 +241,35 @@ pub fn validate_username(u: &str) -> Result<()> {
 }
 
 pub const THEMES: &[&str] = &["flexoki-dark", "flexoki-light"];
+pub const ACCENTS: &[&str] = &["red", "orange", "yellow", "green", "cyan", "blue", "purple", "magenta"];
+
+pub const ICON_NAMES: &[&str] = &[
+    "windows", "linux", "ubuntu", "debian", "macos", "freebsd", "redhat", "fileserver", "network", "cloud",
+    "database", "gitlab", "wazuh", "zabbix",
+];
+
+/// Empty means default; otherwise a letter a-z or a known icon name.
+pub fn validate_icon_optional(i: &str) -> Result<()> {
+    let letter = i.len() == 1 && i.chars().all(|c| c.is_ascii_lowercase());
+    if !i.is_empty() && !letter && !ICON_NAMES.contains(&i) {
+        bail!("Неизвестная иконка: {i}");
+    }
+    Ok(())
+}
+
+pub fn validate_accent_optional(a: &str) -> Result<()> {
+    if !a.is_empty() {
+        validate_accent(a)?;
+    }
+    Ok(())
+}
+
+pub fn validate_accent(a: &str) -> Result<()> {
+    if !ACCENTS.contains(&a) {
+        bail!("Неизвестный акцентный цвет: {a}");
+    }
+    Ok(())
+}
 
 /// Empty means "inherit"; otherwise must be a known theme id.
 pub fn validate_theme_optional(t: &str) -> Result<()> {
@@ -262,7 +327,56 @@ mod tests {
             key_path: None,
             forwards: Vec::new(),
             theme: String::new(),
+            accent: String::new(),
+            icon: String::new(),
         }
+    }
+
+    #[test]
+    fn non_loopback_forwards_need_consent() {
+        for (host, loopback) in [("127.0.0.1", true), ("localhost", true), ("::1", true), ("[::1]", true), ("127.5.5.5", true), ("0.0.0.0", false), ("192.168.1.5", false), ("example.com", false)] {
+            assert_eq!(is_loopback_host(host), loopback, "{host}");
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path().join("hosts.json"));
+        let fwd = |kind, bind: &str, allow| Forward {
+            id: String::new(),
+            kind,
+            bind_host: bind.into(),
+            bind_port: 8080,
+            target_host: "db".into(),
+            target_port: 5432,
+            allow_external: allow,
+        };
+        let with = |f: Forward| {
+            let mut h = host_in("", "root");
+            h.forwards = vec![f];
+            store.upsert(h, &Settings::default())
+        };
+        assert!(with(fwd(ForwardKind::Local, "0.0.0.0", false)).is_err());
+        assert!(with(fwd(ForwardKind::Dynamic, "0.0.0.0", false)).is_err());
+        assert!(with(fwd(ForwardKind::Remote, "0.0.0.0", false)).is_ok());
+        assert!(with(fwd(ForwardKind::Local, "0.0.0.0", true)).unwrap().forwards[0].allow_external);
+        assert!(!with(fwd(ForwardKind::Local, "127.0.0.1", true)).unwrap().forwards[0].allow_external);
+    }
+
+    #[test]
+    fn upsert_validates_theme_accent_and_icon() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path().join("hosts.json"));
+        let s = Settings::default();
+        for (theme, accent, icon) in [("neon", "", ""), ("", "pink", ""), ("", "", "<svg>"), ("", "", "ab"), ("", "", "A")] {
+            let mut h = host_in("", "root");
+            (h.theme, h.accent, h.icon) = (theme.into(), accent.into(), icon.into());
+            assert!(store.upsert(h, &s).is_err(), "{theme}/{accent}/{icon}");
+        }
+        let mut h = host_in("", "root");
+        (h.theme, h.accent, h.icon) = (" flexoki-light ".into(), "red".into(), "gitlab".into());
+        let saved = store.upsert(h, &s).unwrap();
+        assert_eq!((saved.theme.as_str(), saved.accent.as_str(), saved.icon.as_str()), ("flexoki-light", "red", "gitlab"));
+        let mut h = host_in("", "root");
+        h.icon = "q".into();
+        assert!(store.upsert(h, &s).is_ok());
     }
 
     #[test]

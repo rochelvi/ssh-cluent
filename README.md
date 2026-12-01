@@ -65,3 +65,7 @@ Get-FileHash .\Cluent-<версия>-portable.exe -Algorithm SHA256
 - `src-tauri/src/settings.rs` — настройки приложения.
 - `src-tauri/src/ssh_config.rs` — разбор `~/.ssh/config` для импорта.
 - `src/` — интерфейс на TypeScript (без фреймворков).
+
+## Благодарности и лицензии
+
+Цветовая схема основана на [Flexoki](https://www.stephango.com/flexoki) (stephango.com/flexoki) авторства Steph Ango, лицензия MIT. Шрифт терминала и технических полей: JetBrains Mono (SIL OFL 1.1). Подробности и тексты лицензий: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

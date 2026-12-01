@@ -21,6 +21,56 @@ export function themeSelect(value: string, inheritLabel?: string) {
   return sel;
 }
 
+export const DEFAULT_ACCENT = "blue";
+
+export const ACCENTS: Array<{ id: string; label: string }> = [
+  { id: "red", label: "Красный" },
+  { id: "orange", label: "Оранжевый" },
+  { id: "yellow", label: "Жёлтый" },
+  { id: "green", label: "Зелёный" },
+  { id: "cyan", label: "Бирюзовый" },
+  { id: "blue", label: "Синий" },
+  { id: "purple", label: "Фиолетовый" },
+  { id: "magenta", label: "Пурпурный" },
+];
+
+export function isAccent(v: unknown): v is string {
+  return typeof v === "string" && ACCENTS.some((a) => a.id === v);
+}
+
+export function applyAccent(el: HTMLElement, id: string) {
+  el.dataset.accent = isAccent(id) ? id : DEFAULT_ACCENT;
+}
+
+export function isLetterIcon(v: unknown): v is string {
+  return typeof v === "string" && /^[a-z]$/.test(v);
+}
+
+/** Row of accent swatches. With `inherit`, an extra "—" swatch means "inherit" (value ""). */
+export function accentPicker(value: string, inherit?: { hint: string }) {
+  let current = isAccent(value) ? value : inherit ? "" : DEFAULT_ACCENT;
+  const buttons: HTMLButtonElement[] = [];
+  const mk = (id: string, title: string) => {
+    const el = h("button", { class: "swatch" + (id ? "" : " inherit"), type: "button", title }, id ? "" : "—");
+    if (id) el.dataset.accent = id;
+    el.setAttribute("aria-label", title);
+    el.addEventListener("click", () => {
+      current = id;
+      buttons.forEach((b) => b.classList.toggle("selected", b === el));
+    });
+    el.classList.toggle("selected", id === current);
+    buttons.push(el);
+    return el;
+  };
+  const el = h(
+    "div",
+    { class: "swatches" },
+    ...(inherit ? [mk("", inherit.hint)] : []),
+    ...ACCENTS.map((a) => mk(a.id, a.label)),
+  );
+  return { el, get value() { return current; } };
+}
+
 export function isThemeId(v: unknown): v is ThemeId {
   return typeof v === "string" && THEMES.some((t) => t.id === v);
 }

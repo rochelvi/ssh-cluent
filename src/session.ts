@@ -5,9 +5,9 @@ import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { api, errorMessage, ForwardStatus, HostKeyError, Host, isCmdError, ShellEvent } from "./api";
 import { clear, h } from "./dom";
 import { confirmDialog, promptText } from "./modal";
-import { comboFromEvent, getSettings, isValidUsername, resolveTheme, resolveUsername } from "./settings";
+import { comboFromEvent, getSettings, isValidUsername, resolveAccent, resolveTheme, resolveUsername } from "./settings";
 import { SftpPanel } from "./sftp";
-import { applyTheme, terminalTheme } from "./themes";
+import { applyAccent, applyTheme, terminalTheme } from "./themes";
 
 export type SessionStatus = "connecting" | "connected" | "closed";
 
@@ -80,6 +80,7 @@ export class SessionTab {
     this.el = h("div", { class: "view session" }, h("div", { class: "session-body" }, this.termEl, this.sftpEl));
     this.el.hidden = true;
     applyTheme(this.el, resolveTheme(host, getSettings()).theme);
+    applyAccent(this.el, resolveAccent(host, getSettings()).accent);
 
     this.term.onData((d) => {
       if (this.status === "connected") this.send(encoder.encode(d));
@@ -144,10 +145,17 @@ export class SessionTab {
     this.resizeObserver.observe(this.termEl);
   }
 
+  /** Picks up cosmetic host edits (name, group, icon, theme, color) without touching the connection. */
+  updateAppearance(h: Host) {
+    this.host = { ...this.host, label: h.label, group: h.group, icon: h.icon, theme: h.theme, accent: h.accent };
+    this.refreshTheme();
+  }
+
   /** Re-resolves host -> group -> global theme (after settings changed). */
   refreshTheme() {
     const { theme } = resolveTheme(this.host, getSettings());
     applyTheme(this.el, theme);
+    applyAccent(this.el, resolveAccent(this.host, getSettings()).accent);
     this.term.options.theme = terminalTheme(theme);
   }
 

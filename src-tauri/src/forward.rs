@@ -18,6 +18,9 @@ use crate::{
 };
 
 pub async fn start(handle: Arc<SshHandle>, f: &Forward) -> Result<JoinHandle<()>> {
+    if f.needs_consent() && !f.allow_external {
+        bail!("Порт {}:{} открыт для сети без явного разрешения", f.bind_host, f.bind_port);
+    }
     let listener = TcpListener::bind((f.bind_host.as_str(), f.bind_port))
         .await
         .with_context(|| format!("Не удалось занять порт {}:{}", f.bind_host, f.bind_port))?;
@@ -53,6 +56,32 @@ async fn direct(mut sock: TcpStream, handle: Arc<SshHandle>, host: &str, port: u
 
 /// Minimal SOCKS5 server: no auth, CONNECT only.
 async fn socks5(mut sock: TcpStream, handle: Arc<SshHandle>) -> Result<()> {
+    // A client that stalls mid-handshake must not hold the connection forever.
+    let (host, port) = tokio::time::timeout(SOCKS_HANDSHAKE_TIMEOUT, socks5_request(&mut sock))
+        .await
+        .context("SOCKS5: рукопожатие не завершилось вовремя")??;
+
+    let peer = sock.peer_addr()?;
+    match handle
+        .channel_open_direct_tcpip(host, port as u32, peer.ip().to_string(), peer.port() as u32)
+        .await
+    {
+        Ok(channel) => {
+            sock.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await?;
+            let mut stream = channel.into_stream();
+            tokio::io::copy_bidirectional(&mut sock, &mut stream).await?;
+            Ok(())
+        }
+        Err(e) => {
+            sock.write_all(&[5, 5, 0, 1, 0, 0, 0, 0, 0, 0]).await?;
+            Err(e.into())
+        }
+    }
+}
+
+const SOCKS_HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+async fn socks5_request(sock: &mut TcpStream) -> Result<(String, u16)> {
     let mut hdr = [0u8; 2];
     sock.read_exact(&mut hdr).await?;
     if hdr[0] != 5 {
@@ -94,22 +123,5 @@ async fn socks5(mut sock: TcpStream, handle: Arc<SshHandle>) -> Result<()> {
     };
     let mut p = [0u8; 2];
     sock.read_exact(&mut p).await?;
-    let port = u16::from_be_bytes(p);
-
-    let peer = sock.peer_addr()?;
-    match handle
-        .channel_open_direct_tcpip(host, port as u32, peer.ip().to_string(), peer.port() as u32)
-        .await
-    {
-        Ok(channel) => {
-            sock.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await?;
-            let mut stream = channel.into_stream();
-            tokio::io::copy_bidirectional(&mut sock, &mut stream).await?;
-            Ok(())
-        }
-        Err(e) => {
-            sock.write_all(&[5, 5, 0, 1, 0, 0, 0, 0, 0, 0]).await?;
-            Err(e.into())
-        }
-    }
+    Ok((host, u16::from_be_bytes(p)))
 }

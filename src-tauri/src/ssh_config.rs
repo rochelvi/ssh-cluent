@@ -234,6 +234,7 @@ fn parse_forward(kind: &str, value: &str) -> Option<Forward> {
         bind_port,
         target_host,
         target_port,
+        allow_external: false,
     })
 }
 
@@ -369,6 +370,8 @@ pub fn parse(path: &Path, default_user: &str) -> Result<Vec<Candidate>> {
                 key_path: key_path.map(|p| p.display().to_string()),
                 forwards,
                 theme: String::new(),
+                accent: String::new(),
+                icon: String::new(),
             },
         });
     }

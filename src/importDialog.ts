@@ -1,7 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, errorMessage, Forward, Host, ImportCandidate } from "./api";
 import { clear, h } from "./dom";
-import { showModal } from "./modal";
+import { confirmDialog, showModal } from "./modal";
 import { getSettings, resolveUsername } from "./settings";
 
 const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|::1)$/i;
@@ -158,7 +158,29 @@ export async function importSshConfig(existing: Host[]): Promise<number> {
     for (const [i, c] of candidates.entries()) {
       if (!checked[i]) continue;
       try {
-        await api.saveHost({ ...c.host, group: group.value.trim() });
+        const open = exposed(c.host.forwards);
+        let forwards = c.host.forwards;
+        if (open.length) {
+          const allow = await confirmDialog(
+            "Порты открыты для сети",
+            h(
+              "div",
+              { class: "form" },
+              h("p", {}, `Хост «${c.host.label}»: эти правила слушают не только на этом компьютере, но и в вашей сети:`),
+              h("pre", { class: "paste-preview" }, open.join("\n")),
+              h("p", { class: "muted small" }, "Открыть их для сети? Если отказаться, они будут привязаны к 127.0.0.1."),
+            ),
+            "Открыть для сети",
+          );
+          forwards = forwards.map((f) =>
+            f.kind !== "remote" && !LOOPBACK.test(f.bindHost)
+              ? allow
+                ? { ...f, allowExternal: true }
+                : { ...f, bindHost: "127.0.0.1", allowExternal: false }
+              : f,
+          );
+        }
+        await api.saveHost({ ...c.host, forwards, group: group.value.trim() });
         imported++;
         checked[i] = false; // never import twice if a later host fails and the user retries
       } catch (e) {

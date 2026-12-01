@@ -8,6 +8,7 @@ export interface ModalAction {
 
 interface ModalOptions {
   wide?: boolean;
+  className?: string;
   /** Called before closing with a non-cancel value; return false to keep the dialog open. */
   validate?: (value: string) => boolean | Promise<boolean>;
 }
@@ -49,7 +50,7 @@ export function showModal(
     );
     const dialog = h(
       "div",
-      { class: "modal" + (opts.wide ? " wide" : ""), role: "dialog" },
+      { class: "modal" + (opts.wide ? " wide" : "") + (opts.className ? ` ${opts.className}` : ""), role: "dialog" },
       h("div", { class: "modal-header" }, title),
       h("div", { class: "modal-body" }, body),
       footer,

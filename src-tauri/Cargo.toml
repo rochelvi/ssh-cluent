@@ -14,7 +14,7 @@ tauri-build = { version = "2", features = [] }
 
 # No telemetry, crash reporters or updaters: the only network traffic is the SSH you start.
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["image-png"] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

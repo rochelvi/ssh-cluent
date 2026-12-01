@@ -10,6 +10,7 @@ export interface Forward {
   bindPort: number;
   targetHost: string;
   targetPort: number;
+  allowExternal: boolean;
 }
 
 export interface Host {
@@ -23,6 +24,8 @@ export interface Host {
   keyPath: string | null;
   forwards: Forward[];
   theme: string;
+  accent: string;
+  icon: string;
 }
 
 export type ShellEvent =
@@ -77,7 +80,9 @@ export interface Settings {
   defaultUsername: string;
   groupUsernames: Record<string, string>;
   theme: string;
+  accent: string;
   groupThemes: Record<string, string>;
+  groupAccents: Record<string, string>;
 }
 
 export interface ImportCandidate {

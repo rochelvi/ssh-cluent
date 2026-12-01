@@ -96,7 +96,7 @@ impl client::Handler for Handler {
         if let KeyCheck::Match = check {
             return Ok(true);
         }
-        *self.problem.lock().unwrap() = Some(HostKeyProblem {
+        *self.problem.lock().unwrap_or_else(|e| e.into_inner()) = Some(HostKeyProblem {
             mismatch: matches!(check, KeyCheck::Mismatch),
             host: self.host.clone(),
             port: self.port,
@@ -116,7 +116,7 @@ impl client::Handler for Handler {
         reply: client::ChannelOpenHandle,
         _session: &mut client::Session,
     ) -> Result<(), Self::Error> {
-        let target = self.remote.lock().unwrap().get(&connected_port).cloned();
+        let target = self.remote.lock().unwrap_or_else(|e| e.into_inner()).get(&connected_port).cloned();
         let Some((host, port)) = target else {
             reply.reject(ChannelOpenFailure::AdministrativelyProhibited).await;
             return Ok(());
@@ -267,7 +267,7 @@ impl Session {
         let mut handle = match tokio::time::timeout(Duration::from_secs(15), connecting).await {
             Err(_) => bail!("Таймаут подключения к {}:{}", host.hostname, host.port),
             Ok(Err(e)) => {
-                if let Some(p) = problem.lock().unwrap().take() {
+                if let Some(p) = problem.lock().unwrap_or_else(|e| e.into_inner()).take() {
                     return Err(p.into());
                 }
                 return Err(e.context(format!(
@@ -295,7 +295,7 @@ impl Session {
                     let port = if f.bind_port == 0 { assigned } else { f.bind_port as u32 };
                     remote
                         .lock()
-                        .unwrap()
+                        .unwrap_or_else(|e| e.into_inner())
                         .insert(port, (f.target_host.clone(), f.target_port));
                     statuses.push(status(f, None));
                 }
@@ -367,7 +367,7 @@ impl Session {
     }
 
     pub async fn close(&self) {
-        for t in self.tasks.lock().unwrap().drain(..) {
+        for t in self.tasks.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
             t.abort();
         }
         let _ = self
