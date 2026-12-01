@@ -140,6 +140,23 @@ function winBtn(cls: keyof typeof WIN_ICONS, title: string, onclick: () => void)
   return btn;
 }
 
+function homeBtn() {
+  const btn = h("button", { class: "tab home-tab" + (active === "home" ? " active" : ""), title: "Хосты", onclick: () => activate("home") });
+  btn.innerHTML =
+    '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7.5L8 2.5l5.5 5M4 6.5v6.5h3v-3.5h2V13h3V6.5"/></svg>';
+  return btn;
+}
+
+/** Placeholder shown on the home screen, so the bar layout doesn't shift between tabs. */
+function disabledSwitcher() {
+  return h(
+    "div",
+    { class: "segmented disabled" },
+    h("button", { class: "seg", disabled: true }, "SSH"),
+    h("button", { class: "seg", disabled: true }, "SFTP"),
+  );
+}
+
 function renderStatus() {
   clear(statusbar);
   const t = tabs.find((x) => x.id === active);
@@ -156,8 +173,7 @@ function renderTabs() {
   const activeTab = tabs.find((x) => x.id === active);
   tabbar.append(
     h("div", { class: "brand", title: "Cluent" }, h("img", { src: "/icon.svg", alt: "" })),
-    ...(activeTab ? [activeTab.switcher] : []),
-    h("button", { class: "tab" + (active === "home" ? " active" : ""), onclick: () => activate("home") }, "Хосты"),
+    homeBtn(),
   );
   for (const t of tabs) {
     tabbar.append(
@@ -188,6 +204,7 @@ function renderTabs() {
   }
   tabbar.append(
     h("div", { class: "spacer", "data-tauri-drag-region": true }),
+    activeTab ? activeTab.switcher : disabledSwitcher(),
     h(
       "button",
       {
