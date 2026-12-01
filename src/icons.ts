@@ -46,7 +46,7 @@ export const ICON_LABELS: Record<string, string> = {
 };
 
 export function isKnownIcon(id: string): boolean {
-  return isLetterIcon(id) || id in FILLED || id in STROKED;
+  return isLetterIcon(id) || Object.hasOwn(FILLED, id) || Object.hasOwn(STROKED, id);
 }
 
 /** Fills `el` with the icon for `id`; falls back to `fallbackLetter` for "" / unknown ids. */
@@ -56,8 +56,8 @@ export function renderIcon(el: HTMLElement, id: string, fallbackLetter = "") {
     el.textContent = id.toUpperCase();
     return;
   }
-  const filled = FILLED[id];
-  const stroked = STROKED[id];
+  const filled = Object.hasOwn(FILLED, id) ? FILLED[id] : undefined;
+  const stroked = Object.hasOwn(STROKED, id) ? STROKED[id] : undefined;
   if (!filled && !stroked) {
     el.textContent = fallbackLetter;
     return;

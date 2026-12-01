@@ -109,13 +109,13 @@ async function editGroup(groupName: string) {
     }
     try {
       const cur = getSettings();
-      const groupUsernames = { ...cur.groupUsernames };
-      const groupThemes = { ...cur.groupThemes };
+      const groupUsernames = Object.assign(Object.create(null), cur.groupUsernames) as Record<string, string>;
+      const groupThemes = Object.assign(Object.create(null), cur.groupThemes) as Record<string, string>;
       if (val) groupUsernames[groupName] = val;
       else delete groupUsernames[groupName];
       if (theme.value) groupThemes[groupName] = theme.value;
       else delete groupThemes[groupName];
-      const groupAccents = { ...cur.groupAccents };
+      const groupAccents = Object.assign(Object.create(null), cur.groupAccents) as Record<string, string>;
       if (accent.value) groupAccents[groupName] = accent.value;
       else delete groupAccents[groupName];
       await saveSettings({ ...cur, groupUsernames, groupThemes, groupAccents });

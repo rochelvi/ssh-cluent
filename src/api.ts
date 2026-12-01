@@ -10,6 +10,7 @@ export interface Forward {
   bindPort: number;
   targetHost: string;
   targetPort: number;
+  allowExternal: boolean;
 }
 
 export interface Host {

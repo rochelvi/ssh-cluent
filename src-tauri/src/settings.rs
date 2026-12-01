@@ -296,6 +296,34 @@ mod tests {
     }
 
     #[test]
+    fn validates_theme_accent_and_group_overrides() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path().join("settings.json"));
+
+        let defaults = store.set(&Settings { theme: "  ".into(), accent: "".into(), ..Default::default() }).unwrap();
+        assert_eq!((defaults.theme.as_str(), defaults.accent.as_str()), ("flexoki-dark", "blue"));
+
+        for bad in [
+            Settings { theme: "neon".into(), ..Default::default() },
+            Settings { accent: "pink".into(), ..Default::default() },
+            Settings { group_themes: [("prod".into(), "neon".into())].into(), ..Default::default() },
+            Settings { group_accents: [("prod".into(), "<b>".into())].into(), ..Default::default() },
+        ] {
+            assert!(store.set(&bad).is_err());
+        }
+
+        let ok = Settings {
+            group_themes: [(" prod ".into(), "flexoki-light".into()), ("empty".into(), " ".into())].into(),
+            group_accents: [(" prod ".into(), "red".into())].into(),
+            ..Default::default()
+        };
+        let saved = store.set(&ok).unwrap();
+        assert_eq!(saved.group_themes.len(), 1);
+        assert_eq!(saved.group_themes["prod"], "flexoki-light");
+        assert_eq!(saved.group_accents["prod"], "red");
+    }
+
+    #[test]
     fn loads_legacy_settings_without_group_usernames() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");

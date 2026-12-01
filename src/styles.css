@@ -354,3 +354,5 @@ html[data-theme="flexoki-light"] .swatch { background: var(--a600); }
 .settings-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .settings-notes { margin: 0; }
 .build-info { margin: 0; text-align: left; padding-top: 6px; }
+.fwd-item { display: flex; flex-direction: column; gap: 6px; }
+.fwd-external { color: var(--warn); font-size: 12px; }

@@ -234,6 +234,7 @@ fn parse_forward(kind: &str, value: &str) -> Option<Forward> {
         bind_port,
         target_host,
         target_port,
+        allow_external: false,
     })
 }
 
