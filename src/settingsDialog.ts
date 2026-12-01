@@ -117,89 +117,99 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
     "div",
     { class: "form settings" },
     suggestions.length ? groupList : null,
-    h("div", { class: "section-title" }, h("span", {}, "Терминал")),
-    h(
-      "label",
-      { class: "toggle-row" },
-      h(
-        "span",
-        {},
-        h("span", { class: "toggle-title" }, "Копировать при выделении, вставлять правой кнопкой"),
-        h("span", { class: "muted small block" }, "Выделенный текст сразу попадает в буфер обмена, а правая кнопка мыши вставляет его."),
-      ),
-      h("span", { class: "switch" }, copyOnSelect, h("span", { class: "slider" })),
-    ),
-
     h(
       "div",
-      { class: "section-title" },
-      h("span", {}, "Сочетания клавиш"),
+      { class: "settings-cols" },
       h(
-        "button",
-        {
-          class: "btn small ghost",
-          type: "button",
-          onclick: () => {
-            keyCopy.value = DEFAULT_SETTINGS.keyCopy;
-            keyPaste.value = DEFAULT_SETTINGS.keyPaste;
-          },
-        },
-        "По умолчанию",
+        "div",
+        { class: "settings-col" },
+          h("div", { class: "section-title first" }, h("span", {}, "Тема оформления")),
+          h("label", { class: "field" }, h("span", {}, "Глобальная тема"), globalTheme),
+          h(
+            "p",
+            { class: "muted small" },
+            "Тема интерфейса. Группы и хосты могут переопределить её для своих сессий (терминал и SFTP): тема хоста → тема группы → глобальная тема.",
+          ),
+
+          h("div", { class: "field" }, h("span", {}, "Акцентный цвет"), accent.el),
+          h("div", { class: "section-title" }, h("span", {}, "Терминал")),
+          h(
+            "label",
+            { class: "toggle-row" },
+            h(
+              "span",
+              {},
+              h("span", { class: "toggle-title" }, "Копировать при выделении, вставлять правой кнопкой"),
+              h("span", { class: "muted small block" }, "Выделенный текст сразу попадает в буфер обмена, а правая кнопка мыши вставляет его."),
+            ),
+            h("span", { class: "switch" }, copyOnSelect, h("span", { class: "slider" })),
+          ),
+          h(
+            "div",
+            { class: "section-title" },
+            h("span", {}, "Сочетания клавиш"),
+            h(
+              "button",
+              {
+                class: "btn small ghost",
+                type: "button",
+                onclick: () => {
+                  keyCopy.value = DEFAULT_SETTINGS.keyCopy;
+                  keyPaste.value = DEFAULT_SETTINGS.keyPaste;
+                },
+              },
+              "По умолчанию",
+            ),
+          ),
+          h(
+            "div",
+            { class: "grid2" },
+            h("label", { class: "field" }, h("span", {}, "Копировать"), keyCopy),
+            h("label", { class: "field" }, h("span", {}, "Вставить"), keyPaste),
+          ),
+          h(
+            "p",
+            { class: "muted small" },
+            "Кликните по полю и нажмите новое сочетание. Если копирование назначено на Ctrl+C, оно срабатывает только при выделенном тексте — без выделения Ctrl+C, как обычно, прерывает процесс.",
+          ),
       ),
-    ),
-    h(
-      "div",
-      { class: "grid2" },
-      h("label", { class: "field" }, h("span", {}, "Копировать"), keyCopy),
-      h("label", { class: "field" }, h("span", {}, "Вставить"), keyPaste),
-    ),
-    h(
-      "p",
-      { class: "muted small" },
-      "Кликните по полю и нажмите новое сочетание. Если копирование назначено на Ctrl+C, оно срабатывает только при выделенном тексте — без выделения Ctrl+C, как обычно, прерывает процесс.",
-    ),
-
-    h("div", { class: "section-title first" }, h("span", {}, "Тема оформления")),
-    h("label", { class: "field" }, h("span", {}, "Глобальная тема"), globalTheme),
-    h(
-      "p",
-      { class: "muted small" },
-      "Тема интерфейса. Группы и хосты могут переопределить её для своих сессий (терминал и SFTP): тема хоста → тема группы → глобальная тема.",
-    ),
-
-    h("div", { class: "field" }, h("span", {}, "Акцентный цвет"), accent.el),
-    h("div", { class: "section-title" }, h("span", {}, "Пользователи по умолчанию")),
-    h("label", { class: "field" }, h("span", {}, "Глобальный пользователь"), defaultUser),
-    h(
-      "p",
-      { class: "muted small" },
-      "Приоритет: пользователь хоста → пользователь группы → глобальный пользователь. Также используется при импорте из ~/.ssh/config, если в конфиге не указан User.",
-    ),
-    h(
-      "div",
-      { class: "section-title" },
-      h("span", {}, "Группы: пользователь и тема"),
       h(
-        "button",
-        {
-          class: "btn small",
-          type: "button",
-          onclick: () => {
-            groupRows.push({ group: "", username: "", theme: "" });
-            renderGroupRows();
-          },
-        },
-        "+ Группа",
+        "div",
+        { class: "settings-col" },
+          h("div", { class: "section-title first" }, h("span", {}, "Пользователи по умолчанию")),
+          h("label", { class: "field" }, h("span", {}, "Глобальный пользователь"), defaultUser),
+          h(
+            "p",
+            { class: "muted small" },
+            "Приоритет: пользователь хоста → пользователь группы → глобальный пользователь. Также используется при импорте из ~/.ssh/config, если в конфиге не указан User.",
+          ),
+          h(
+            "div",
+            { class: "section-title" },
+            h("span", {}, "Группы: пользователь и тема"),
+            h(
+              "button",
+              {
+                class: "btn small",
+                type: "button",
+                onclick: () => {
+                  groupRows.push({ group: "", username: "", theme: "" });
+                  renderGroupRows();
+                },
+              },
+              "+ Группа",
+            ),
+          ),
+      groupRowsEl,
+      h(
+        "p",
+        { class: "muted small settings-notes" },
+        "Цвета: Flexoki, © 2023 Steph Ango (лицензия MIT), stephango.com/flexoki. Шрифт: JetBrains Mono (SIL OFL 1.1).",
       ),
-    ),
-    groupRowsEl,
-    h(
-      "p",
-      { class: "muted small" },
-      "Цвета: Flexoki, © 2023 Steph Ango (лицензия MIT), stephango.com/flexoki. Шрифт: JetBrains Mono (SIL OFL 1.1).",
+      h("p", { class: "muted small build-info" }, `Cluent v${appVersion || "?"} build ${__BUILD_NUMBER__}`),
+      ),
     ),
     errorEl,
-    h("p", { class: "muted small build-info" }, `Cluent v${appVersion || "?"} build ${__BUILD_NUMBER__}`),
   );
 
   const validate = async () => {
@@ -259,6 +269,6 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
     }
   };
 
-  const r = await showModal("Настройки", body, [{ label: "Сохранить", value: "save", kind: "primary" }], { validate });
+  const r = await showModal("Настройки", body, [{ label: "Сохранить", value: "save", kind: "primary" }], { validate, className: "settings-modal" });
   return r === "save";
 }
