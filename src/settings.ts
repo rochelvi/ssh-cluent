@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: DEFAULT_THEME,
   accent: DEFAULT_ACCENT,
   groupThemes: {},
+  groupAccents: {},
 };
 
 const CONTROL_CHARS = /[\x00-\x1f\x7f-\x9f]/;
@@ -45,6 +46,7 @@ function normalizeSettings(raw: Partial<Settings> | null | undefined): Settings 
     theme: isThemeId(raw?.theme) ? raw.theme : DEFAULT_THEME,
     accent: isAccent(raw?.accent) ? raw.accent : DEFAULT_ACCENT,
     groupThemes: sanitizeGroupThemes(raw?.groupThemes),
+    groupAccents: sanitizeGroupAccents(raw?.groupAccents),
   };
 }
 
@@ -56,6 +58,40 @@ export function sanitizeGroupThemes(raw: unknown): Record<string, string> {
     if (group && isThemeId(v)) out[group] = v;
   }
   return out;
+}
+
+export function sanitizeGroupAccents(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = Object.create(null);
+  if (!raw || typeof raw !== "object") return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const group = k.trim();
+    if (group && isAccent(v)) out[group] = v;
+  }
+  return out;
+}
+
+export function getGroupAccent(group: string, settings: Settings = current): string {
+  const g = group.trim();
+  const map = settings.groupAccents;
+  if (!g || !map || !Object.prototype.hasOwnProperty.call(map, g)) return "";
+  return isAccent(map[g]) ? map[g] : "";
+}
+
+export function resolveInheritedAccent(
+  group: string,
+  settings: Settings = current,
+): { accent: string; source: "group" | "global" } {
+  const groupAccent = getGroupAccent(group, settings);
+  if (groupAccent) return { accent: groupAccent, source: "group" };
+  return { accent: isAccent(settings.accent) ? settings.accent : DEFAULT_ACCENT, source: "global" };
+}
+
+export function resolveAccent(
+  host: Pick<Host, "accent" | "group">,
+  settings: Settings = current,
+): { accent: string; source: "host" | "group" | "global" } {
+  if (isAccent(host.accent)) return { accent: host.accent, source: "host" };
+  return resolveInheritedAccent(host.group, settings);
 }
 
 export function getGroupTheme(group: string, settings: Settings = current): string {

@@ -4,7 +4,7 @@ use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf, sync::Mutex};
 
-use crate::store::{validate_accent, validate_group_name, validate_theme_optional, validate_username, Host};
+use crate::store::{validate_accent, validate_accent_optional, validate_group_name, validate_theme_optional, validate_username, Host};
 
 pub const DEFAULT_THEME: &str = "flexoki-dark";
 pub const DEFAULT_ACCENT: &str = "blue";
@@ -29,6 +29,8 @@ pub struct Settings {
     pub accent: String,
     /// Per-group theme override, keyed by exact trimmed group name.
     pub group_themes: BTreeMap<String, String>,
+    /// Per-group accent color override, keyed by exact trimmed group name.
+    pub group_accents: BTreeMap<String, String>,
 }
 
 impl Default for Settings {
@@ -37,6 +39,7 @@ impl Default for Settings {
             theme: DEFAULT_THEME.into(),
             accent: DEFAULT_ACCENT.into(),
             group_themes: BTreeMap::new(),
+            group_accents: BTreeMap::new(),
             copy_on_select: false,
             key_copy: "Ctrl+C".into(),
             key_paste: "Ctrl+V".into(),
@@ -85,7 +88,20 @@ impl Settings {
             group_themes.insert(group.to_string(), t.to_string());
         }
 
+        let mut group_accents = BTreeMap::new();
+        for (raw_group, raw_accent) in &self.group_accents {
+            let group = raw_group.trim();
+            let a = raw_accent.trim();
+            if group.is_empty() || a.is_empty() {
+                continue;
+            }
+            validate_group_name(group)?;
+            validate_accent_optional(a)?;
+            group_accents.insert(group.to_string(), a.to_string());
+        }
+
         Ok(Self {
+            group_accents,
             theme: theme.to_string(),
             accent: accent.to_string(),
             group_themes,
@@ -174,6 +190,8 @@ mod tests {
             key_path: None,
             forwards: Vec::new(),
             theme: String::new(),
+            accent: String::new(),
+            icon: String::new(),
         }
     }
 

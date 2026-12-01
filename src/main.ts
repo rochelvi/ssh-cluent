@@ -18,15 +18,18 @@ import { importSshConfig } from "./importDialog";
 import { alertDialog, confirmDialog, showModal } from "./modal";
 import { SessionTab } from "./session";
 import {
+  getGroupAccent,
   getGroupTheme,
   getGroupUsername,
   getSettings,
   isValidUsername,
   loadSettings,
+  resolveAccent,
   resolveUsername,
   saveSettings,
 } from "./settings";
-import { applyAccent, applyTheme, themeLabel, themeSelect } from "./themes";
+import { renderIcon } from "./icons";
+import { accentPicker, applyAccent, applyTheme, themeLabel, themeSelect } from "./themes";
 import { openSettings } from "./settingsDialog";
 
 const tabbar = document.getElementById("tabbar")!;
@@ -70,6 +73,7 @@ async function editGroup(groupName: string) {
     spellcheck: false,
   });
   const theme = themeSelect(getGroupTheme(groupName, s), `Наследовать (глобальная: ${themeLabel(s.theme)})`);
+  const accent = accentPicker(getGroupAccent(groupName, s), { hint: `Наследовать (глобальный)` });
   const errorEl = h("p", { class: "error" });
   errorEl.hidden = true;
 
@@ -88,6 +92,7 @@ async function editGroup(groupName: string) {
       { class: "muted small" },
       "Тема применяется к сессиям хостов группы, у которых не задана собственная тема.",
     ),
+    h("div", { class: "field" }, h("span", {}, "Цвет группы"), accent.el),
     errorEl,
   );
 
@@ -106,7 +111,10 @@ async function editGroup(groupName: string) {
       else delete groupUsernames[groupName];
       if (theme.value) groupThemes[groupName] = theme.value;
       else delete groupThemes[groupName];
-      await saveSettings({ ...cur, groupUsernames, groupThemes });
+      const groupAccents = { ...cur.groupAccents };
+      if (accent.value) groupAccents[groupName] = accent.value;
+      else delete groupAccents[groupName];
+      await saveSettings({ ...cur, groupUsernames, groupThemes, groupAccents });
       return true;
     } catch (e) {
       errorEl.textContent = errorMessage(e);
@@ -391,10 +399,12 @@ function card(x: Host, settings = getSettings()) {
           ? "Пользователь не задан"
           : undefined;
 
-  return h(
+  const avatar = h("div", { class: "avatar" });
+  renderIcon(avatar, x.icon, (x.label || x.hostname).charAt(0).toUpperCase());
+  const cardEl = h(
     "div",
     { class: "host-card", title: "Подключиться", onclick: () => openHost(x) },
-    h("div", { class: "avatar" }, (x.label || x.hostname).charAt(0).toUpperCase()),
+    avatar,
     h(
       "div",
       { class: "info" },
@@ -456,6 +466,9 @@ function card(x: Host, settings = getSettings()) {
       ),
     ),
   );
+  applyTheme(cardEl, settings.theme);
+  applyAccent(cardEl, resolveAccent(x, settings).accent);
+  return cardEl;
 }
 
 // Drag files from Explorer into an SFTP view to upload them.

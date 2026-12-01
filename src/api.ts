@@ -23,6 +23,8 @@ export interface Host {
   keyPath: string | null;
   forwards: Forward[];
   theme: string;
+  accent: string;
+  icon: string;
 }
 
 export type ShellEvent =
@@ -79,6 +81,7 @@ export interface Settings {
   theme: string;
   accent: string;
   groupThemes: Record<string, string>;
+  groupAccents: Record<string, string>;
 }
 
 export interface ImportCandidate {

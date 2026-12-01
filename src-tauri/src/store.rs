@@ -82,6 +82,12 @@ pub struct Host {
     /// Per-host theme override; empty means inherit from group / global.
     #[serde(default)]
     pub theme: String,
+    /// Per-host accent color override; empty means inherit from group / global.
+    #[serde(default)]
+    pub accent: String,
+    /// Card icon id; empty means the first letter of the name.
+    #[serde(default)]
+    pub icon: String,
 }
 
 pub struct Store {
@@ -151,6 +157,10 @@ impl Store {
         validate_group_name(&host.group)?;
         host.theme = host.theme.trim().to_string();
         validate_theme_optional(&host.theme)?;
+        host.accent = host.accent.trim().to_string();
+        validate_accent_optional(&host.accent)?;
+        host.icon = host.icon.trim().to_string();
+        validate_icon_optional(&host.icon)?;
         if let Some(path) = &host.key_path {
             require_local_path(&expand_home(path.trim()))?;
         }
@@ -206,6 +216,27 @@ pub fn validate_username(u: &str) -> Result<()> {
 
 pub const THEMES: &[&str] = &["flexoki-dark", "flexoki-light"];
 pub const ACCENTS: &[&str] = &["red", "orange", "yellow", "green", "cyan", "blue", "purple", "magenta"];
+
+pub const ICON_NAMES: &[&str] = &[
+    "windows", "linux", "ubuntu", "debian", "macos", "freebsd", "redhat", "fileserver", "network", "cloud",
+    "database", "gitlab", "wazuh", "zabbix",
+];
+
+/// Empty means default; otherwise a letter a-z or a known icon name.
+pub fn validate_icon_optional(i: &str) -> Result<()> {
+    let letter = i.len() == 1 && i.chars().all(|c| c.is_ascii_lowercase());
+    if !i.is_empty() && !letter && !ICON_NAMES.contains(&i) {
+        bail!("Неизвестная иконка: {i}");
+    }
+    Ok(())
+}
+
+pub fn validate_accent_optional(a: &str) -> Result<()> {
+    if !a.is_empty() {
+        validate_accent(a)?;
+    }
+    Ok(())
+}
 
 pub fn validate_accent(a: &str) -> Result<()> {
     if !ACCENTS.contains(&a) {
@@ -270,6 +301,8 @@ mod tests {
             key_path: None,
             forwards: Vec::new(),
             theme: String::new(),
+            accent: String::new(),
+            icon: String::new(),
         }
     }
 

@@ -4,7 +4,8 @@ import { api, errorMessage, Forward, ForwardKind, Host } from "./api";
 import { clear, h } from "./dom";
 import { showModal } from "./modal";
 import { getSettings, isValidGroupName, isValidUsername, resolveInheritedTheme, resolveInheritedUsername } from "./settings";
-import { themeLabel, themeSelect } from "./themes";
+import { ICON_GROUPS, ICON_LABELS, renderIcon } from "./icons";
+import { accentPicker, themeLabel, themeSelect } from "./themes";
 
 const KIND_LABEL: Record<ForwardKind, string> = {
   local: "Локальный (-L)",
@@ -106,6 +107,31 @@ export async function editHost(
   auth.addEventListener("change", syncAuth);
   syncAuth();
 
+  let icon = existing?.icon ?? "";
+  const iconBtns: Array<[string, HTMLButtonElement]> = [];
+  const iconOption = (id: string, title: string, text?: string) => {
+    const btn = h("button", { class: "icon-opt", type: "button", title });
+    if (text !== undefined) btn.textContent = text;
+    else renderIcon(btn, id);
+    btn.addEventListener("click", () => {
+      icon = id;
+      for (const [i, b] of iconBtns) b.classList.toggle("selected", i === id);
+    });
+    btn.classList.toggle("selected", id === icon);
+    iconBtns.push([id, btn]);
+    return btn;
+  };
+  const iconPicker = h(
+    "div",
+    { class: "icon-picker" },
+    h("div", { class: "icon-grid" }, iconOption("", "По умолчанию: первая буква названия", "Aa")),
+    ...ICON_GROUPS.flatMap((g) => [
+      h("div", { class: "icon-group-title" }, g.title),
+      h("div", { class: "icon-grid" }, ...g.ids.map((id) => iconOption(id, ICON_LABELS[id] ?? id.toUpperCase()))),
+    ]),
+  );
+  const accent = accentPicker(existing?.accent ?? "", { hint: "Наследовать" });
+
   const fwdList = h("div", { class: "fwd-list" });
   const renderForwards = () => {
     clear(fwdList);
@@ -166,6 +192,8 @@ export async function editHost(
     ),
     keyRow,
     h("label", { class: "field" }, h("span", {}, "Тема"), theme),
+    h("div", { class: "field" }, h("span", {}, "Цвет (— наследовать от группы / глобального)"), accent.el),
+    h("div", { class: "field" }, h("span", {}, "Иконка"), iconPicker),
     h("div", { class: "section-title" },
       h("span", {}, "Проброс портов"),
       h("button", {
@@ -216,6 +244,8 @@ export async function editHost(
       keyPath: auth.value === "key" ? keyPath.value.trim() : null,
       forwards,
       theme: theme.value,
+      accent: accent.value,
+      icon,
     };
     try {
       await api.saveHost(host);

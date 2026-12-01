@@ -5,9 +5,9 @@ import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { api, errorMessage, ForwardStatus, HostKeyError, Host, isCmdError, ShellEvent } from "./api";
 import { clear, h } from "./dom";
 import { confirmDialog, promptText } from "./modal";
-import { comboFromEvent, getSettings, isValidUsername, resolveTheme, resolveUsername } from "./settings";
+import { comboFromEvent, getSettings, isValidUsername, resolveAccent, resolveTheme, resolveUsername } from "./settings";
 import { SftpPanel } from "./sftp";
-import { applyTheme, terminalTheme } from "./themes";
+import { applyAccent, applyTheme, terminalTheme } from "./themes";
 
 export type SessionStatus = "connecting" | "connected" | "closed";
 
@@ -80,6 +80,7 @@ export class SessionTab {
     this.el = h("div", { class: "view session" }, h("div", { class: "session-body" }, this.termEl, this.sftpEl));
     this.el.hidden = true;
     applyTheme(this.el, resolveTheme(host, getSettings()).theme);
+    applyAccent(this.el, resolveAccent(host, getSettings()).accent);
 
     this.term.onData((d) => {
       if (this.status === "connected") this.send(encoder.encode(d));
@@ -148,6 +149,7 @@ export class SessionTab {
   refreshTheme() {
     const { theme } = resolveTheme(this.host, getSettings());
     applyTheme(this.el, theme);
+    applyAccent(this.el, resolveAccent(this.host, getSettings()).accent);
     this.term.options.theme = terminalTheme(theme);
   }
 

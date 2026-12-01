@@ -29,3 +29,7 @@ SOFTWARE.
 ## JetBrains Mono
 
 Шрифт [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), Copyright 2020 The JetBrains Mono Project Authors, лицензия SIL Open Font License 1.1 (поставляется через пакет `@fontsource/jetbrains-mono`, полный текст лицензии в `node_modules/@fontsource/jetbrains-mono/LICENSE`).
+
+## Simple Icons
+
+Глифы Linux, Ubuntu, Debian, macOS (Apple), FreeBSD, Red Hat и GitLab взяты из [Simple Icons](https://simpleicons.org) (лицензия CC0 1.0). Названия и логотипы принадлежат их владельцам. Значки Windows, Wazuh и Zabbix в приложении нарисованы вручную как упрощённые обозначения.

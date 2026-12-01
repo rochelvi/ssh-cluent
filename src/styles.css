@@ -195,6 +195,7 @@ input[type="checkbox"] { height: auto; accent-color: var(--accent); }
   transition: border-color .12s, background .12s;
 }
 .host-card:hover { border-color: var(--accent); background: var(--bg-2); }
+.avatar .icon-svg { width: 22px; height: 22px; }
 .avatar {
   width: 40px; height: 40px; border-radius: 10px; flex-shrink: 0;
   display: grid; place-items: center;
@@ -330,3 +331,11 @@ html[data-theme="flexoki-light"] .swatch { background: var(--a600); }
 .swatch:hover { border-color: var(--line); }
 .swatch.selected { border-color: var(--text); }
 .swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.swatch.inherit { display: grid; place-items: center; background: var(--bg-2); color: var(--muted); }
+.icon-picker { max-height: 150px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.icon-group-title { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
+.icon-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.icon-opt { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; font-weight: 600; font-size: 13px; }
+.icon-opt:hover { border-color: var(--accent); }
+.icon-opt.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, var(--bg)); color: var(--accent); }
+.icon-opt .icon-svg { width: 18px; height: 18px; }

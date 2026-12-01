@@ -10,7 +10,7 @@ import {
   isValidUsername,
   saveSettings,
 } from "./settings";
-import { ACCENTS, themeSelect } from "./themes";
+import { accentPicker, themeSelect } from "./themes";
 
 /** Read-only input that records the next key combination pressed in it. */
 function keyCapture(value: string) {
@@ -40,18 +40,7 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
   const keyPaste = keyCapture(s.keyPaste);
   const defaultUser = h("input", { value: s.defaultUsername, placeholder: "например, root", spellcheck: false });
   const globalTheme = themeSelect(s.theme);
-  let accent = s.accent;
-  const swatches = ACCENTS.map((a) => {
-    const el = h("button", { class: "swatch", type: "button", title: a.label });
-    el.dataset.accent = a.id;
-    el.setAttribute("aria-label", a.label);
-    el.addEventListener("click", () => {
-      accent = a.id;
-      swatches.forEach((x) => x.classList.toggle("selected", x === el));
-    });
-    el.classList.toggle("selected", a.id === accent);
-    return el;
-  });
+  const accent = accentPicker(s.accent);
   const groupRows: Array<{ group: string; username: string; theme: string }> = [
     ...new Set([...Object.keys(s.groupUsernames), ...Object.keys(s.groupThemes)]),
   ]
@@ -176,7 +165,7 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
       "Тема интерфейса. Группы и хосты могут переопределить её для своих сессий (терминал и SFTP): тема хоста → тема группы → глобальная тема.",
     ),
 
-    h("div", { class: "field" }, h("span", {}, "Акцентный цвет"), h("div", { class: "swatches" }, ...swatches)),
+    h("div", { class: "field" }, h("span", {}, "Акцентный цвет"), accent.el),
     h("div", { class: "section-title" }, h("span", {}, "Пользователи по умолчанию")),
     h("label", { class: "field" }, h("span", {}, "Глобальный пользователь"), defaultUser),
     h(
@@ -255,8 +244,9 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
       defaultUsername: defUser,
       groupUsernames,
       theme: globalTheme.value,
-      accent,
+      accent: accent.value,
       groupThemes,
+      groupAccents: s.groupAccents,
     };
     try {
       await saveSettings(next);
