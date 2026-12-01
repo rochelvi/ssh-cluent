@@ -82,6 +82,7 @@ input, select, textarea, button { font: inherit; color: inherit; }
 }
 #tabbar::-webkit-scrollbar { height: 0; }
 .brand { display: flex; align-items: center; margin-right: 5px; }
+.bar-sep { width: 1px; height: 20px; background: var(--line); flex-shrink: 0; margin-right: 5px; }
 .logo { display: block; }
 .logo svg { display: block; width: 100%; height: 100%; }
 .brand .logo { pointer-events: none; width: 22px; height: 22px; }
@@ -90,7 +91,7 @@ input, select, textarea, button { font: inherit; color: inherit; }
   align-items: center;
   gap: 8px;
   height: 32px;
-  padding: 0 10px 0 12px;
+  padding: 0 6px 0 12px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -112,9 +113,10 @@ input, select, textarea, button { font: inherit; color: inherit; }
 .tab-icon { display: grid; place-items: center; width: 18px; height: 18px; flex-shrink: 0; color: var(--accent); font-weight: 700; font-size: 13px; }
 .tab-icon .icon-svg { width: 16px; height: 16px; }
 .tab-title { overflow: hidden; text-overflow: ellipsis; }
-.tab-close { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; padding: 2px 4px; border-radius: 4px; }
+.tab-close { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: 6px; flex-shrink: 0; }
+.tab-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 .tab-close:hover { background: var(--line); color: var(--text); }
-.dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
+.dot { display: block; align-self: center; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
 .dot.connected { background: var(--ok); }
 .dot.connecting { background: var(--warn); animation: pulse 1s infinite alternate; }
 .dot.closed { background: var(--danger); }

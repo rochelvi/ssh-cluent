@@ -170,6 +170,19 @@ function disabledSwitcher() {
   );
 }
 
+function closeBtn(t: SessionTab) {
+  const btn = h("button", {
+    class: "tab-close",
+    title: "Закрыть",
+    onclick: (e: MouseEvent) => {
+      e.stopPropagation();
+      closeTab(t);
+    },
+  });
+  btn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
+  return btn;
+}
+
 const STATUS_LABEL = { connecting: "Подключение…", connected: "Подключено", closed: "Отключено" };
 
 function tabIcon(t: SessionTab) {
@@ -196,6 +209,7 @@ function renderTabs() {
   const activeTab = tabs.find((x) => x.id === active);
   tabbar.append(
     h("div", { class: "brand", title: "Cluent" }, createLogo("logo")),
+    h("div", { class: "bar-sep", "data-tauri-drag-region": true }),
     homeBtn(),
   );
   for (const t of tabs) {
@@ -211,18 +225,7 @@ function renderTabs() {
         tabIcon(t),
         h("span", { class: "tab-title" }, t.title),
         h("span", { class: "dot " + t.status, title: STATUS_LABEL[t.status] }),
-        h(
-          "button",
-          {
-            class: "tab-close",
-            title: "Закрыть",
-            onclick: (e: MouseEvent) => {
-              e.stopPropagation();
-              closeTab(t);
-            },
-          },
-          "×",
-        ),
+        closeBtn(t),
       ),
     );
   }
