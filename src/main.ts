@@ -51,6 +51,25 @@ document.addEventListener("contextmenu", (e) => {
   if (!t.closest("input, textarea")) e.preventDefault();
 });
 
+// The WebView's browser shortcuts must not act on the app: a reload (F5 / Ctrl+R) would drop
+// every open SSH session; find, print, caret browsing and view-source have no place here.
+// Only the default action is cancelled, so the terminal and shortcut capture still see the key.
+window.addEventListener(
+  "keydown",
+  (e) => {
+    const ctrl = e.ctrlKey && !e.altKey;
+    if (
+      e.key === "F5" ||
+      e.key === "F3" ||
+      e.key === "F7" ||
+      (ctrl && ["KeyR", "KeyF", "KeyG", "KeyP", "KeyU"].includes(e.code))
+    ) {
+      e.preventDefault();
+    }
+  },
+  true,
+);
+
 function refreshThemes() {
   applyAccent(document.documentElement, getSettings().accent);
   applyTheme(document.documentElement, getSettings().theme);
@@ -283,7 +302,9 @@ async function openHost(host: Host) {
 async function closeTab(t: SessionTab) {
   if (t.status === "connected" && !(await confirmDialog("Закрыть сессию", `Отключиться от ${t.title}?`, "Отключить"))) return;
   await t.dispose();
-  tabs.splice(tabs.indexOf(t), 1);
+  const index = tabs.indexOf(t);
+  if (index < 0) return; // already closed by a concurrent call
+  tabs.splice(index, 1);
   t.el.remove();
   activate(active === t.id ? (tabs[tabs.length - 1]?.id ?? "home") : active);
 }

@@ -28,6 +28,14 @@ export interface Host {
   icon: string;
 }
 
+/** `localhost` or a loopback IP literal; mirrors `is_loopback_host` in store.rs. */
+export function isLoopbackHost(host: string): boolean {
+  const h = host.trim().toLowerCase();
+  if (h === "localhost" || h === "::1") return true;
+  const m = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  return !!m && m.slice(1).every((o) => Number(o) <= 255);
+}
+
 export type ShellEvent =
   | { type: "data"; data: string }
   | { type: "exit"; code: number }

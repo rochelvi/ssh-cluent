@@ -13,6 +13,17 @@ export type SessionStatus = "connecting" | "connected" | "closed";
 
 const encoder = new TextEncoder();
 
+/** The preview box scrolls, so show enough for the user to actually review the paste. */
+const PASTE_PREVIEW_LINES = 500;
+
+/** Makes zero-width and bidi-control characters visible, so a preview can't hide or reorder text. */
+function revealInvisible(text: string): string {
+  return text.replace(
+    /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,
+    (c) => `⟦U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}⟧`,
+  );
+}
+
 function b64ToBytes(s: string): Uint8Array {
   const bin = atob(s);
   const out = new Uint8Array(bin.length);
@@ -47,6 +58,7 @@ export class SessionTab {
   private connecting = false;
   private disposed = false;
   private selectionTimer = 0;
+  private latest: Host | null = null;
 
   constructor(
     public host: Host,
@@ -59,6 +71,9 @@ export class SessionTab {
       cursorBlink: true,
       scrollback: 10000,
       allowProposedApi: true,
+      // OSC 8 hyperlinks are server-controlled: xterm's default handler would offer to
+      // open them in a new browser window. This app never opens URLs.
+      linkHandler: { activate: () => {} },
       theme: terminalTheme(resolveTheme(host, getSettings()).theme),
     });
     this.term.loadAddon(this.fit);
@@ -141,12 +156,29 @@ export class SessionTab {
       if (getSettings().copyOnSelect) this.paste();
     });
 
+    // Native paste events (Shift+Insert, Ctrl+Shift+V, …) would reach xterm's own handler,
+    // which pastes the raw clipboard. Route them through the same checks as the paste shortcut.
+    this.termEl.addEventListener(
+      "paste",
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.paste();
+      },
+      true,
+    );
+
     this.resizeObserver = new ResizeObserver(() => this.fitNow());
     this.resizeObserver.observe(this.termEl);
   }
 
-  /** Picks up cosmetic host edits (name, group, icon, theme, color) without touching the connection. */
+  /**
+   * Picks up host edits. Cosmetic fields (name, group, icon, theme, color) apply at once;
+   * the address, port and user shown for a live connection stay as they are and the full
+   * record is adopted on the next (re)connect, which always uses the stored host.
+   */
   updateAppearance(h: Host) {
+    this.latest = { ...h };
     this.host = { ...this.host, label: h.label, group: h.group, icon: h.icon, theme: h.theme, accent: h.accent };
     this.refreshTheme();
   }
@@ -198,13 +230,16 @@ export class SessionTab {
 
     if (/[\r\n]/.test(text) && !this.term.modes.bracketedPasteMode) {
       const lines = text.replace(/\r\n?/g, "\n").split("\n");
-      const preview = lines.slice(0, 12).join("\n") + (lines.length > 12 ? "\n…" : "");
+      const shown = lines.slice(0, PASTE_PREVIEW_LINES);
+      const preview =
+        revealInvisible(shown.join("\n")) +
+        (lines.length > shown.length ? `\n… и ещё строк: ${lines.length - shown.length} (не показаны)` : "");
       const ok = await confirmDialog(
         "Вставить несколько строк?",
         h(
           "div",
           { class: "form" },
-          h("p", {}, "Текст содержит перевод строки — команды будут выполнены сразу после вставки. Проверьте, что именно вставляется:"),
+          h("p", {}, `Текст содержит перевод строки — команды будут выполнены сразу после вставки. Проверьте, что именно вставляется (строк: ${lines.length}):`),
           h("pre", { class: "paste-preview" }, preview),
         ),
         "Вставить",
@@ -379,6 +414,10 @@ export class SessionTab {
       this.term.open(this.termEl);
       this.opened = true;
       this.enableGpuRenderer();
+    }
+    if (this.latest) {
+      this.host = this.latest;
+      this.latest = null;
     }
     const user = this.effectiveUsername;
     this.endpointEl.textContent = `${user || "?"}@${this.host.hostname}:${this.host.port}`;

@@ -421,6 +421,10 @@ async fn authenticate(handle: &mut SshHandle, host: &Host, secret: Option<String
                     }
                 }
             }
+            // The last allowed round may itself have been the one that succeeded.
+            if matches!(resp, KeyboardInteractiveAuthResponse::Success) {
+                return Ok(());
+            }
             Err(AuthFailed("Неверное имя пользователя или пароль".into()).into())
         }
         AuthMethod::Key => {

@@ -1,15 +1,13 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { api, errorMessage, Forward, Host, ImportCandidate } from "./api";
+import { api, errorMessage, Forward, Host, ImportCandidate, isLoopbackHost } from "./api";
 import { clear, h } from "./dom";
 import { confirmDialog, showModal } from "./modal";
 import { getSettings, resolveUsername } from "./settings";
 
-const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|::1)$/i;
-
 /** Local / dynamic forwards that listen on a non-loopback address (reachable from the network). */
 function exposed(forwards: Forward[]): string[] {
   return forwards
-    .filter((f) => f.kind !== "remote" && !LOOPBACK.test(f.bindHost))
+    .filter((f) => f.kind !== "remote" && !isLoopbackHost(f.bindHost))
     .map((f) => `${f.kind === "dynamic" ? "SOCKS" : "L"} ${f.bindHost}:${f.bindPort}`);
 }
 
@@ -173,7 +171,7 @@ export async function importSshConfig(existing: Host[]): Promise<number> {
             "Открыть для сети",
           );
           forwards = forwards.map((f) =>
-            f.kind !== "remote" && !LOOPBACK.test(f.bindHost)
+            f.kind !== "remote" && !isLoopbackHost(f.bindHost)
               ? allow
                 ? { ...f, allowExternal: true }
                 : { ...f, bindHost: "127.0.0.1", allowExternal: false }

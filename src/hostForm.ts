@@ -1,13 +1,11 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { homeDir } from "@tauri-apps/api/path";
-import { api, errorMessage, Forward, ForwardKind, Host } from "./api";
+import { api, errorMessage, Forward, ForwardKind, Host, isLoopbackHost } from "./api";
 import { clear, h } from "./dom";
 import { showModal } from "./modal";
 import { getSettings, isValidGroupName, isValidUsername, resolveInheritedTheme, resolveInheritedUsername } from "./settings";
 import { ICON_GROUPS, ICON_LABELS, renderIcon } from "./icons";
 import { accentPicker, themeLabel, themeSelect } from "./themes";
-
-const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i;
 
 const KIND_LABEL: Record<ForwardKind, string> = {
   local: "Локальный (-L)",
@@ -163,7 +161,7 @@ export async function editHost(
         f.targetHost = tHost.value.trim();
         f.targetPort = Number(tPort.value) || 0;
         target.hidden = f.kind === "dynamic";
-        const exposed = f.kind !== "remote" && !LOOPBACK.test(f.bindHost || "127.0.0.1");
+        const exposed = f.kind !== "remote" && !isLoopbackHost(f.bindHost || "127.0.0.1");
         externalRow.hidden = !exposed;
         f.allowExternal = exposed && external.checked;
       };

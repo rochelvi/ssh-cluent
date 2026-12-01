@@ -29,6 +29,8 @@ export function showModal(
       resolve(value);
     };
     const onKey = (e: KeyboardEvent) => {
+      // With stacked dialogs only the top one reacts to Esc / Enter.
+      if (root.lastElementChild !== overlay) return;
       // Shortcut-capture fields record every key themselves, Enter and Esc included.
       if ((e.target as HTMLElement | null)?.dataset?.keycapture) return;
       if (e.key === "Escape") {
