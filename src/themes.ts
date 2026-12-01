@@ -21,6 +21,27 @@ export function themeSelect(value: string, inheritLabel?: string) {
   return sel;
 }
 
+export const DEFAULT_ACCENT = "blue";
+
+export const ACCENTS: Array<{ id: string; label: string }> = [
+  { id: "red", label: "Красный" },
+  { id: "orange", label: "Оранжевый" },
+  { id: "yellow", label: "Жёлтый" },
+  { id: "green", label: "Зелёный" },
+  { id: "cyan", label: "Бирюзовый" },
+  { id: "blue", label: "Синий" },
+  { id: "purple", label: "Фиолетовый" },
+  { id: "magenta", label: "Пурпурный" },
+];
+
+export function isAccent(v: unknown): v is string {
+  return typeof v === "string" && ACCENTS.some((a) => a.id === v);
+}
+
+export function applyAccent(el: HTMLElement, id: string) {
+  el.dataset.accent = isAccent(id) ? id : DEFAULT_ACCENT;
+}
+
 export function isThemeId(v: unknown): v is ThemeId {
   return typeof v === "string" && THEMES.some((t) => t.id === v);
 }

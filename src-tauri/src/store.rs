@@ -205,6 +205,14 @@ pub fn validate_username(u: &str) -> Result<()> {
 }
 
 pub const THEMES: &[&str] = &["flexoki-dark", "flexoki-light"];
+pub const ACCENTS: &[&str] = &["red", "orange", "yellow", "green", "cyan", "blue", "purple", "magenta"];
+
+pub fn validate_accent(a: &str) -> Result<()> {
+    if !ACCENTS.contains(&a) {
+        bail!("Неизвестный акцентный цвет: {a}");
+    }
+    Ok(())
+}
 
 /// Empty means "inherit"; otherwise must be a known theme id.
 pub fn validate_theme_optional(t: &str) -> Result<()> {

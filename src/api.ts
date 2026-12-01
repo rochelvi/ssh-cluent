@@ -77,6 +77,7 @@ export interface Settings {
   defaultUsername: string;
   groupUsernames: Record<string, string>;
   theme: string;
+  accent: string;
   groupThemes: Record<string, string>;
 }
 

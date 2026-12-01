@@ -26,7 +26,7 @@ import {
   resolveUsername,
   saveSettings,
 } from "./settings";
-import { applyTheme, themeLabel, themeSelect } from "./themes";
+import { applyAccent, applyTheme, themeLabel, themeSelect } from "./themes";
 import { openSettings } from "./settingsDialog";
 
 const tabbar = document.getElementById("tabbar")!;
@@ -48,6 +48,7 @@ document.addEventListener("contextmenu", (e) => {
 });
 
 function refreshThemes() {
+  applyAccent(document.documentElement, getSettings().accent);
   applyTheme(document.documentElement, getSettings().theme);
   for (const t of tabs) t.refreshTheme();
 }
