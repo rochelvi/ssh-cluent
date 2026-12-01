@@ -170,6 +170,16 @@ function disabledSwitcher() {
   );
 }
 
+const STATUS_LABEL = { connecting: "Подключение…", connected: "Подключено", closed: "Отключено" };
+
+function tabIcon(t: SessionTab) {
+  const el = h("span", { class: "tab-icon" });
+  renderIcon(el, t.host.icon, (t.host.label || t.host.hostname).charAt(0).toUpperCase());
+  applyTheme(el, getSettings().theme);
+  applyAccent(el, resolveAccent(t.host, getSettings()).accent);
+  return el;
+}
+
 function renderStatus() {
   clear(statusbar);
   const t = tabs.find((x) => x.id === active);
@@ -198,8 +208,9 @@ function renderTabs() {
           onclick: () => activate(t.id),
           onauxclick: (e: MouseEvent) => e.button === 1 && closeTab(t),
         },
-        h("span", { class: "dot " + t.status }),
+        tabIcon(t),
         h("span", { class: "tab-title" }, t.title),
+        h("span", { class: "dot " + t.status, title: STATUS_LABEL[t.status] }),
         h(
           "button",
           {

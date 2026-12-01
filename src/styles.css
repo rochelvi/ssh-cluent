@@ -109,6 +109,8 @@ input, select, textarea, button { font: inherit; color: inherit; }
 .win-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .win-btn:hover { background: var(--bg-3); color: var(--text); }
 .win-btn.close:hover { background: var(--danger); color: var(--accent-ink); }
+.tab-icon { display: grid; place-items: center; width: 18px; height: 18px; flex-shrink: 0; color: var(--accent); font-weight: 700; font-size: 13px; }
+.tab-icon .icon-svg { width: 16px; height: 16px; }
 .tab-title { overflow: hidden; text-overflow: ellipsis; }
 .tab-close { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; padding: 2px 4px; border-radius: 4px; }
 .tab-close:hover { background: var(--line); color: var(--text); }
