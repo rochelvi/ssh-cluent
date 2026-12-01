@@ -29,6 +29,7 @@ import {
   saveSettings,
 } from "./settings";
 import { renderIcon } from "./icons";
+import { createLogo, renderLogoPng } from "./logo";
 import { accentPicker, applyAccent, applyTheme, themeLabel, themeSelect } from "./themes";
 import { openSettings } from "./settingsDialog";
 
@@ -53,6 +54,9 @@ document.addEventListener("contextmenu", (e) => {
 function refreshThemes() {
   applyAccent(document.documentElement, getSettings().accent);
   applyTheme(document.documentElement, getSettings().theme);
+  renderLogoPng()
+    .then((png) => appWindow.setIcon(png))
+    .catch(() => {});
   for (const t of tabs) t.refreshTheme();
 }
 
@@ -181,7 +185,7 @@ function renderTabs() {
   renderStatus();
   const activeTab = tabs.find((x) => x.id === active);
   tabbar.append(
-    h("div", { class: "brand", title: "Cluent" }, h("img", { src: "/icon.svg", alt: "" })),
+    h("div", { class: "brand", title: "Cluent" }, createLogo("logo")),
     homeBtn(),
   );
   for (const t of tabs) {
@@ -337,7 +341,7 @@ function renderGrid() {
       h(
         "div",
         { class: "empty big" },
-        h("img", { src: "/icon.svg", alt: "", class: "empty-logo" }),
+        createLogo("logo empty-logo"),
         h("h2", {}, "Добро пожаловать в Cluent"),
         h("p", { class: "muted" }, "Полностью офлайн SSH-клиент: данные хранятся только на этом компьютере, никакой телеметрии."),
         h("button", { class: "btn primary", onclick: async () => (await editHost(undefined, { groups: knownGroups() })) && refreshHosts() }, "Добавить первый хост"),
