@@ -42,11 +42,11 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
   const defaultUser = h("input", { value: s.defaultUsername, placeholder: "например, root", spellcheck: false });
   const globalTheme = themeSelect(s.theme);
   const accent = accentPicker(s.accent);
-  const groupRows: Array<{ group: string; username: string; theme: string }> = [
-    ...new Set([...Object.keys(s.groupUsernames), ...Object.keys(s.groupThemes)]),
+  const groupRows: Array<{ group: string; username: string; theme: string; accent: string }> = [
+    ...new Set([...Object.keys(s.groupUsernames), ...Object.keys(s.groupThemes), ...Object.keys(s.groupAccents)]),
   ]
     .sort((a, b) => a.localeCompare(b))
-    .map((group) => ({ group, username: s.groupUsernames[group] ?? "", theme: s.groupThemes[group] ?? "" }));
+    .map((group) => ({ group, username: s.groupUsernames[group] ?? "", theme: s.groupThemes[group] ?? "", accent: s.groupAccents[group] ?? "" }));
 
   const datalistId = "settings-groups-list";
   const suggestions = [...new Set([...knownGroups, ...Object.keys(s.groupUsernames), ...Object.keys(s.groupThemes)])]
@@ -193,7 +193,7 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
                 class: "btn small",
                 type: "button",
                 onclick: () => {
-                  groupRows.push({ group: "", username: "", theme: "" });
+                  groupRows.push({ group: "", username: "", theme: "", accent: "" });
                   renderGroupRows();
                 },
               },
@@ -233,13 +233,14 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
 
     const groupUsernames: Record<string, string> = Object.create(null);
     const groupThemes: Record<string, string> = Object.create(null);
+    const groupAccents: Record<string, string> = Object.create(null);
     const seen: Record<string, boolean> = Object.create(null);
     for (const row of groupRows) {
       const g = row.group.trim();
       const u = row.username.trim();
-      if (!g && !u && !row.theme) continue;
+      if (!g && !u && !row.theme && !row.accent) continue;
       if (!g) return fail("Укажите название группы.");
-      if (!u && !row.theme) return fail(`Укажите пользователя или тему для группы «${g}».`);
+      if (!u && !row.theme && !row.accent) return fail(`Укажите пользователя или тему для группы «${g}».`);
       if (!isValidGroupName(g)) return fail(`Название группы «${g}» содержит управляющие символы.`);
       if (u && !isValidUsername(u)) return fail(`Пользователь для группы «${g}» содержит недопустимые символы.`);
       if (Object.prototype.hasOwnProperty.call(seen, g)) {
@@ -248,6 +249,7 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
       seen[g] = true;
       if (u) groupUsernames[g] = u;
       if (row.theme) groupThemes[g] = row.theme;
+      if (row.accent) groupAccents[g] = row.accent;
     }
 
     const next: Settings = {
@@ -259,7 +261,7 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
       theme: globalTheme.value,
       accent: accent.value,
       groupThemes,
-      groupAccents: s.groupAccents,
+      groupAccents,
     };
     try {
       await saveSettings(next);

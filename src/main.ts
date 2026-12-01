@@ -337,6 +337,11 @@ async function refreshHosts() {
   } catch (e) {
     await alertDialog("Не удалось загрузить хосты", errorMessage(e));
   }
+  for (const t of tabs) {
+    const fresh = hosts.find((x) => x.id === t.host.id);
+    if (fresh) t.updateAppearance(fresh);
+  }
+  renderTabs();
   renderGrid();
 }
 

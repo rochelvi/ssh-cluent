@@ -156,7 +156,7 @@ impl SettingsStore {
     }
 
     pub fn get(&self) -> Settings {
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         std::fs::read(&self.path)
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
@@ -165,7 +165,7 @@ impl SettingsStore {
 
     pub fn set(&self, settings: &Settings) -> Result<Settings> {
         let normalized = settings.normalized()?;
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let tmp = self.path.with_extension("json.tmp");
         std::fs::write(&tmp, serde_json::to_vec_pretty(&normalized)?).context("writing settings")?;
         std::fs::rename(&tmp, &self.path).context("replacing settings")?;

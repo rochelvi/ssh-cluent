@@ -134,7 +134,7 @@ impl Store {
     }
 
     pub fn list(&self) -> Result<Vec<Host>> {
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         self.load()
     }
 
@@ -149,7 +149,7 @@ impl Store {
     }
 
     pub fn get(&self, id: &str) -> Result<Host> {
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         self.load()?
             .into_iter()
             .find(|h| h.id == id)
@@ -213,7 +213,7 @@ impl Store {
             }
         }
 
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut hosts = self.load()?;
         match hosts.iter_mut().find(|h| h.id == host.id) {
             Some(existing) => *existing = host.clone(),
@@ -224,7 +224,7 @@ impl Store {
     }
 
     pub fn delete(&self, id: &str) -> Result<()> {
-        let _g = self.lock.lock().unwrap();
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut hosts = self.load()?;
         hosts.retain(|h| h.id != id);
         self.save(&hosts)?;

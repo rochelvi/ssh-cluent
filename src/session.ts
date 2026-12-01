@@ -145,6 +145,12 @@ export class SessionTab {
     this.resizeObserver.observe(this.termEl);
   }
 
+  /** Picks up cosmetic host edits (name, group, icon, theme, color) without touching the connection. */
+  updateAppearance(h: Host) {
+    this.host = { ...this.host, label: h.label, group: h.group, icon: h.icon, theme: h.theme, accent: h.accent };
+    this.refreshTheme();
+  }
+
   /** Re-resolves host -> group -> global theme (after settings changed). */
   refreshTheme() {
     const { theme } = resolveTheme(this.host, getSettings());

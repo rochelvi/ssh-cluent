@@ -29,7 +29,7 @@ impl AppState {
     fn session(&self, id: &str) -> CmdResult<Arc<ssh::Session>> {
         self.sessions
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .get(id)
             .cloned()
             .ok_or_else(|| CmdError::Message {
@@ -125,7 +125,7 @@ async fn ssh_connect(
     state
         .sessions
         .lock()
-        .unwrap()
+        .unwrap_or_else(|e| e.into_inner())
         .insert(session_id.clone(), session);
     Ok(ConnectResult {
         session_id,
@@ -147,7 +147,7 @@ fn ssh_resize(state: State<'_, AppState>, session_id: String, cols: u32, rows: u
 
 #[tauri::command]
 async fn ssh_disconnect(state: State<'_, AppState>, session_id: String) -> CmdResult<()> {
-    let session = state.sessions.lock().unwrap().remove(&session_id);
+    let session = state.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&session_id);
     if let Some(s) = session {
         s.close().await;
     }
@@ -157,7 +157,7 @@ async fn ssh_disconnect(state: State<'_, AppState>, session_id: String) -> CmdRe
 /// Called when the UI (re)loads: any session still alive has no tab anymore.
 #[tauri::command]
 async fn ssh_disconnect_all(state: State<'_, AppState>) -> CmdResult<()> {
-    let sessions: Vec<_> = state.sessions.lock().unwrap().drain().map(|(_, s)| s).collect();
+    let sessions: Vec<_> = state.sessions.lock().unwrap_or_else(|e| e.into_inner()).drain().map(|(_, s)| s).collect();
     for s in sessions {
         s.close().await;
     }
