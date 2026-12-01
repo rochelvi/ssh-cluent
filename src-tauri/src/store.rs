@@ -162,6 +162,9 @@ impl Store {
         host.group = host.group.trim().to_string();
         host.label = host.label.trim().to_string();
         validate_hostname(&host.hostname)?;
+        if host.port == 0 {
+            bail!("Порт должен быть от 1 до 65535");
+        }
         validate_username(&host.username)?;
         if host.username.is_empty() {
             resolve_username(&host, settings)?;
@@ -413,6 +416,11 @@ mod tests {
             .upsert(host_in("staging", ""), &global_settings)
             .unwrap();
         assert_eq!(saved_global.username, "");
+
+        // Port 0 rejected
+        let mut zero_port = host_in("", "root");
+        zero_port.port = 0;
+        assert!(store.upsert(zero_port, &empty_settings).is_err());
 
         // Control chars in group rejected
         assert!(store
