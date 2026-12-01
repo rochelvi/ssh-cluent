@@ -156,7 +156,7 @@ function winBtn(cls: keyof typeof WIN_ICONS, title: string, onclick: () => void)
 function homeBtn() {
   const btn = h("button", { class: "tab home-tab" + (active === "home" ? " active" : ""), title: "Хосты", onclick: () => activate("home") });
   btn.innerHTML =
-    '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7.5L8 2.5l5.5 5M4 6.5v6.5h3v-3.5h2V13h3V6.5"/></svg>';
+    '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7.5L8 2.5l5.5 5M4 6.5v7h3v-3.5h2v3.5h3v-7"/></svg>';
   return btn;
 }
 

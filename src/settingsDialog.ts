@@ -1,3 +1,4 @@
+import { getVersion } from "@tauri-apps/api/app";
 import { errorMessage, Settings } from "./api";
 import { clear, h } from "./dom";
 import { showModal } from "./modal";
@@ -110,6 +111,7 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
 
   const errorEl = h("p", { class: "error" });
   errorEl.hidden = true;
+  const appVersion = await getVersion().catch(() => "");
 
   const body = h(
     "div",
@@ -197,6 +199,7 @@ export async function openSettings(knownGroups: string[] = []): Promise<boolean>
       "Цвета: Flexoki, © 2023 Steph Ango (лицензия MIT), stephango.com/flexoki. Шрифт: JetBrains Mono (SIL OFL 1.1).",
     ),
     errorEl,
+    h("p", { class: "muted small build-info" }, `Cluent v${appVersion || "?"} build ${__BUILD_NUMBER__}`),
   );
 
   const validate = async () => {

@@ -102,8 +102,8 @@ input, select, textarea, button { font: inherit; color: inherit; }
 }
 .tab:hover { background: var(--bg-2); color: var(--text); }
 .tab.active { background: var(--bg-3); color: var(--text); }
-.home-tab { padding: 0; width: 32px; justify-content: center; }
-.home-tab svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.home-tab { display: grid; place-items: center; padding: 0; width: 32px; }
+.home-tab svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .segmented.disabled { opacity: .4; pointer-events: none; }
 .win-controls { display: flex; align-self: stretch; margin-left: 6px; }
 .win-btn { display: grid; place-items: center; width: 38px; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0; }
@@ -345,3 +345,4 @@ html[data-theme="flexoki-light"] .swatch { background: var(--a600); }
 .icon-opt:hover { border-color: var(--accent); }
 .icon-opt.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, var(--bg)); color: var(--accent); }
 .icon-opt .icon-svg { width: 18px; height: 18px; }
+.build-info { margin: 0; text-align: center; padding-top: 6px; border-top: 1px solid var(--line); }
