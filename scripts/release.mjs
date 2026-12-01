@@ -47,7 +47,7 @@ copyFileSync(join(tauriDir, "target", "release", "cluent.exe"), portable);
 const files = [portable];
 const nsisDir = join(tauriDir, "target", "release", "bundle", "nsis");
 if (existsSync(nsisDir)) {
-  for (const f of readdirSync(nsisDir)) if (f.endsWith(".exe") && f.includes(version)) files.push(join(nsisDir, f));
+  for (const f of readdirSync(nsisDir)) if (f.endsWith(".exe") && f.includes(`_${version}_`)) files.push(join(nsisDir, f));
 }
 
 // Fail the release if the user name or build directories leaked into a binary.
