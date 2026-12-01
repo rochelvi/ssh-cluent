@@ -157,14 +157,16 @@ input, select {
 }
 input:focus, select:focus { border-color: var(--accent); }
 
-/* The arrow is drawn here (12x6), 13px from the right edge: the same gap as above and below it. */
+/* The arrow is drawn here: a thin 10x5 chevron, 13px from the right edge, the same gap as above and below it. */
 select {
   appearance: none;
-  padding-right: 33px;
+  padding-right: 32px;
   cursor: pointer;
-  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-size: 6px 6px;
-  background-position: calc(100% - 19px) 50%, calc(100% - 13px) 50%;
+  background-image:
+    linear-gradient(45deg, transparent calc(50% - .75px), currentColor calc(50% - .75px), currentColor calc(50% + .75px), transparent calc(50% + .75px)),
+    linear-gradient(135deg, transparent calc(50% - .75px), currentColor calc(50% - .75px), currentColor calc(50% + .75px), transparent calc(50% + .75px));
+  background-size: 5px 5px;
+  background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%;
   background-repeat: no-repeat;
 }
 /* Styled drop-down list (customizable select); older WebViews keep the native list. */
