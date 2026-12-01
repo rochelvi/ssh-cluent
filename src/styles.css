@@ -48,7 +48,7 @@ html, body {
   height: 100%;
   background: var(--bg);
   color: var(--text);
-  font: 13px/1.45 "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   overflow: hidden;
   user-select: none;
 }
@@ -64,14 +64,14 @@ input, select, textarea, button { font: inherit; color: inherit; }
   align-items: center;
   gap: 4px;
   height: 40px;
-  padding: 0 0 0 8px;
+  padding: 0 0 0 9px;
   background: var(--bg-1);
   border-bottom: 1px solid var(--line);
   overflow: hidden;
   flex-shrink: 0;
 }
 #tabbar::-webkit-scrollbar { height: 0; }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; padding: 0 12px 0 4px; letter-spacing: .2px; }
+.brand { display: flex; align-items: center; margin-right: 5px; }
 .brand img { pointer-events: none; width: 22px; height: 22px; }
 .tab {
   display: flex;
@@ -90,7 +90,8 @@ input, select, textarea, button { font: inherit; color: inherit; }
 .tab:hover { background: var(--bg-2); color: var(--text); }
 .tab.active { background: var(--bg-3); color: var(--text); }
 .win-controls { display: flex; align-self: stretch; margin-left: 6px; }
-.win-btn { width: 46px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; }
+.win-btn { display: grid; place-items: center; width: 38px; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0; }
+.win-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .win-btn:hover { background: var(--bg-3); color: var(--text); }
 .win-btn.close:hover { background: var(--danger); color: var(--accent-ink); }
 .tab-title { overflow: hidden; text-overflow: ellipsis; }

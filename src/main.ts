@@ -128,8 +128,16 @@ function displayVersion(v: string): string {
   return v.endsWith("-pre") ? `pre-${v.slice(0, -4)}` : v;
 }
 
-function winBtn(cls: string, title: string, glyph: string, onclick: () => void) {
-  return h("button", { class: "win-btn " + cls, title, tabindex: -1, onclick }, glyph);
+const WIN_ICONS = {
+  min: '<path d="M3 8h10"/>',
+  max: '<rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/>',
+  close: '<path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/>',
+};
+
+function winBtn(cls: keyof typeof WIN_ICONS, title: string, onclick: () => void) {
+  const btn = h("button", { class: "win-btn " + cls, title, tabindex: -1, onclick });
+  btn.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${WIN_ICONS[cls]}</svg>`;
+  return btn;
 }
 
 function renderStatus() {
@@ -198,9 +206,9 @@ function renderTabs() {
     h(
       "div",
       { class: "win-controls" },
-      winBtn("", "Свернуть", "–", () => appWindow.minimize()),
-      winBtn("", "Развернуть", "□", () => appWindow.toggleMaximize()),
-      winBtn("close", "Закрыть", "✕", () => appWindow.close()),
+      winBtn("min", "Свернуть", () => appWindow.minimize()),
+      winBtn("max", "Развернуть", () => appWindow.toggleMaximize()),
+      winBtn("close", "Закрыть", () => appWindow.close()),
     ),
   );
 }
