@@ -1,4 +1,5 @@
 import { Terminal } from "@xterm/xterm";
+import { CanvasAddon } from "@xterm/addon-canvas";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -29,6 +30,38 @@ function b64ToBytes(s: string): Uint8Array {
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
+}
+
+const SOFTWARE_RENDERER_RE =
+  /swiftshader|microsoft basic render driver|llvmpipe|softpipe|software rasterizer|d3d11 warp/i;
+
+/**
+ * Software WebGL2 (Microsoft Basic Render Driver / WARP on Windows Server,
+ * SwiftShader on older Windows 10 GPUs or over RDP) is slower than 2D canvas
+ * for full-screen TUIs. Probe with failIfMajorPerformanceCaveat first.
+ */
+function hasHardwareWebgl2(): boolean {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2", {
+      antialias: false,
+      depth: false,
+      failIfMajorPerformanceCaveat: true,
+    });
+    if (!gl) return false;
+    try {
+      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+      const renderer = String(
+        (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : null) ??
+          gl.getParameter(gl.RENDERER) ??
+          "",
+      );
+      return !SOFTWARE_RENDERER_RE.test(renderer);
+    } finally {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    }
+  } catch {
+    return false;
+  }
 }
 
 export class SessionTab {
@@ -250,19 +283,36 @@ export class SessionTab {
     this.term.paste(text);
   }
 
-  /** The default DOM renderer is too slow for full-screen TUIs; fall back to it only if WebGL is unavailable. */
-  private enableGpuRenderer() {
+  private enableCanvasRenderer() {
     try {
-      const webgl = new WebglAddon();
-      webgl.onContextLoss(() => {
-        webgl.dispose();
-        // The DOM renderer measures cells differently, so the grid has to be re-fitted.
-        requestAnimationFrame(() => this.fitNow());
-      });
-      this.term.loadAddon(webgl);
+      this.term.loadAddon(new CanvasAddon());
     } catch {
-      /* no WebGL2: keep the DOM renderer */
+      /* keep the DOM renderer as a last resort */
     }
+  }
+
+  /**
+   * Prefer hardware WebGL2; fall back to the 2D canvas renderer when WebGL2 is
+   * unavailable, software-emulated (Windows 10 / Server / RDP), or loses context.
+   */
+  private enableRenderer() {
+    if (hasHardwareWebgl2()) {
+      try {
+        const webgl = new WebglAddon();
+        webgl.onContextLoss(() => {
+          webgl.dispose();
+          if (this.disposed) return;
+          this.enableCanvasRenderer();
+          // Switching renderers can change cell metrics, so re-fit the grid.
+          requestAnimationFrame(() => this.fitNow());
+        });
+        this.term.loadAddon(webgl);
+        return;
+      } catch {
+        /* WebGL2 init failed: fall back to 2D canvas */
+      }
+    }
+    this.enableCanvasRenderer();
   }
 
   private fitNow() {
@@ -413,7 +463,7 @@ export class SessionTab {
       if (this.disposed) return;
       this.term.open(this.termEl);
       this.opened = true;
-      this.enableGpuRenderer();
+      this.enableRenderer();
     }
     if (this.latest) {
       this.host = this.latest;
