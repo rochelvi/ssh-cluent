@@ -133,8 +133,7 @@ impl client::Handler for Handler {
         Ok(())
     }
 
-    // The server may try to open channels we never asked for. russh accepts
-    // them by default; we never use them, so refuse them outright.
+    // Only configured remote forwards may open server-initiated channels.
 
     async fn server_channel_open_agent_forward(
         &mut self,
@@ -246,13 +245,12 @@ impl Session {
         rows: u32,
         events: IpcChannel<ShellEvent>,
     ) -> Result<(Arc<Session>, Vec<ForwardStatus>)> {
-        let config = Arc::new(client::Config {
-            inactivity_timeout: None,
-            keepalive_interval: Some(Duration::from_secs(20)),
-            keepalive_max: 3,
-            preferred: preferred_algorithms(),
-            ..Default::default()
-        });
+        let mut config = client::Config::default();
+        config.inactivity_timeout = None;
+        config.keepalive_interval = Some(Duration::from_secs(20));
+        config.keepalive_max = 3;
+        config.preferred = preferred_algorithms();
+        let config = Arc::new(config);
         let problem = Arc::new(StdMutex::new(None));
         let remote: RemoteMap = Default::default();
         let handler = Handler {
