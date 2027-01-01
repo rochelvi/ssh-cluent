@@ -4,7 +4,7 @@ Status: built from the code (release 0.1.2) and README, with the owner's answers
 
 ## System overview
 
-Cluent is a single-user, offline SSH/SFTP client for Windows. It is a Tauri 2 desktop app with a Rust backend (`russh` 0.65, `russh-sftp` 3, tokio) and a framework-free TypeScript UI using xterm.js 5. There is no backend service, no accounts, no telemetry and no auto-update (`src-tauri/Cargo.toml`, `README.md`). The only network traffic comes from SSH connections the user starts and from the port forwards they configure. Passwords and key passphrases are never stored. They are asked for on each connect and kept in memory only. Secrets saved by older versions in Windows Credential Manager (service `ssh-cluent`) are purged at startup (`store.rs` `purge_legacy_secrets`).
+Cluent is a single-user, offline SSH/SFTP client for Windows. It is a Tauri 2 desktop app with a Rust backend (`russh` 0.67, `russh-sftp` 3, tokio) and a framework-free TypeScript UI using xterm.js 5. There is no backend service, no accounts, no telemetry and no auto-update (`src-tauri/Cargo.toml`, `README.md`). The only network traffic comes from SSH connections the user starts and from the port forwards they configure. Passwords and key passphrases are never stored. They are asked for on each connect and kept in memory only. Secrets saved by older versions in Windows Credential Manager (service `ssh-cluent`) are purged at startup (`store.rs` `purge_legacy_secrets`).
 
 ## Components
 

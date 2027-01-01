@@ -23,11 +23,25 @@ tokio = { version = "1", features = ["full"] }
 anyhow = "1"
 base64 = "0.22"
 uuid = { version = "1", features = ["v4"] }
-russh = { version = "0.65", default-features = false, features = ["ring", "rsa", "flate2"] }
 russh-sftp = "3"
 keyring = { version = "3", features = ["windows-native"] }
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-single-instance = "2"
+
+[dependencies.russh]
+version = "0.67"
+default-features = false
+features = [
+    "ring",
+    "flate2",
+    "cipher-aes-ctr",
+    "cipher-aes-gcm",
+    "kex-dh",
+    "kex-mlkem",
+    "key-ecdsa",
+    "key-encryption",
+    "key-rsa",
+]
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_System_WindowsProgramming"] }
